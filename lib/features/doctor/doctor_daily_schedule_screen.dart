@@ -26,10 +26,11 @@ class DoctorDailyScheduleScreen extends StatelessWidget {
 
     // Pre-calculate overlapping events
     final List<Map<String, dynamic>> processedEvents = rawData.map((e) {
-      final timeStr = e['time'] as String;
-      final parts = timeStr.split(':');
+      final timeStr = (e['time'] as String? ?? '09:00').trim();
+      final startTime = timeStr.contains('-') ? timeStr.split('-')[0].trim() : timeStr;
+      final parts = startTime.split(':');
       final hour = int.tryParse(parts[0]) ?? 0;
-      final minute = int.tryParse(parts[1]) ?? 0;
+      final minute = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
       final top = (hour * 60) + minute.toDouble();
       return {
         'data': e,
@@ -228,7 +229,7 @@ class DoctorDailyScheduleScreen extends StatelessWidget {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      '${event['time']} - ${event['pet']}',
+                                      '${event['time']} • ${event['pet']}',
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,

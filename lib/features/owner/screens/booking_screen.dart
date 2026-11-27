@@ -1,17 +1,12 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../app/routes.dart';
 import '../../../app/theme.dart';
 import '../../../core/widgets/common_widgets.dart';
-import '../../../core/widgets/role_scaffolds.dart';
 import '../../../database/database_helper.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/consultation_provider.dart';
-import '../../../providers/doctor_provider.dart';
-import '../../../providers/pet_provider.dart';
 
 class BookingScreen extends StatefulWidget {
   const BookingScreen({super.key, required this.doctor});
@@ -36,35 +31,124 @@ class _BookingScreenState extends State<BookingScreen> {
   }
 
   Future<void> load() async {
-    final owner = context.read<AuthProvider>().user!.id;
-    pets = await DatabaseHelper.instance.getPets(owner);
-    schedules =
-        await DatabaseHelper.instance.getSchedules(widget.doctor['id'] as int);
-    if (pets.isNotEmpty) petId = pets.first['id'] as int;
+    try {
+      final user = context.read<AuthProvider>().user;
+      if (user == null) {
+        if (mounted) setState(() => loading = false);
+        return;
+      }
+      final owner = user.id;
+      pets = await DatabaseHelper.instance.getPets(owner);
+      final rawDoctorId = widget.doctor['id'];
+      final doctorId = rawDoctorId is int
+          ? rawDoctorId
+          : int.tryParse(rawDoctorId?.toString() ?? '') ?? 1;
+      schedules = await DatabaseHelper.instance.getSchedules(doctorId);
 
-    final availableSchedules =
-        schedules.where((s) => s['status'] == 'available').toList();
-    if (availableSchedules.isNotEmpty) {
-      selectedDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      int? targetPetId;
+      if (widget.doctor['pet_id'] != null) {
+        targetPetId = int.tryParse(widget.doctor['pet_id'].toString());
+      }
+
+      final parentCid = widget.doctor['parent_consultation_id'] as int? ??
+          int.tryParse(widget.doctor['parent_consultation_id']?.toString() ?? '');
+
+      if (targetPetId == null && parentCid != null) {
+        final parentRows = await (await DatabaseHelper.instance.database).query(
+          'consultations',
+          columns: ['pet_id'],
+          where: 'id = ?',
+          whereArgs: [parentCid],
+          limit: 1,
+        );
+        if (parentRows.isNotEmpty && parentRows.first['pet_id'] != null) {
+          targetPetId = int.tryParse(parentRows.first['pet_id'].toString());
+        }
+      }
+
+      final rawArgs = widget.doctor['consultationArgs'];
+      Map<String, dynamic>? consultationArgs;
+      if (rawArgs is Map) {
+        consultationArgs = Map<String, dynamic>.from(rawArgs);
+      }
+      if (targetPetId == null && consultationArgs != null && consultationArgs['pet_id'] != null) {
+        targetPetId = int.tryParse(consultationArgs['pet_id'].toString());
+      }
+
+      if (targetPetId != null && pets.any((p) => (p['id'] as num?)?.toInt() == targetPetId)) {
+        petId = targetPetId;
+      } else if (pets.isNotEmpty && petId == null) {
+        petId = (pets.first['id'] as num?)?.toInt();
+      }
+
+      if (complaint.text.trim().isEmpty) {
+        if (widget.doctor['complaint'] != null) {
+          complaint.text = widget.doctor['complaint'].toString();
+        } else if (consultationArgs != null && consultationArgs['complaint'] != null) {
+          complaint.text = consultationArgs['complaint'].toString();
+        }
+      }
+
+      final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+
+      // Cari jadwal yang masih berstatus available dan belum kedaluwarsa dari waktu sekarang
+      final validFutureSchedules = schedules.where((s) {
+        if (s['status'] != 'available') return false;
+        final date = s['date']?.toString() ?? '';
+        final time = s['time']?.toString() ?? '';
+        return !DatabaseHelper.isScheduleExpired(date, time);
+      }).toList();
+
+      if (validFutureSchedules.isNotEmpty) {
+        final availableDates = validFutureSchedules
+            .map((s) => s['date'] as String)
+            .toSet()
+            .toList()
+          ..sort();
+
+        // Utamakan hari ini jika masih ada slot yang tersedia di waktu setelahnya
+        if (availableDates.contains(todayStr)) {
+          selectedDate = todayStr;
+        } else {
+          selectedDate = availableDates.first;
+        }
+      } else {
+        selectedDate = null;
+      }
+    } catch (e) {
+      debugPrint('Error loading booking data: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Koneksi terputus saat memuat jadwal: $e'),
+            action: SnackBarAction(label: 'Coba Lagi', onPressed: load),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => loading = false);
+      }
     }
-
-    setState(() => loading = false);
   }
 
   Future<void> submit() async {
     final consultationArgs =
         widget.doctor['consultationArgs'] as Map<String, dynamic>?;
     final provider = context.read<ConsultationProvider>();
-    final isControl = widget.doctor['is_control'] as int? ?? 0;
     final parentConsultationId =
         widget.doctor['parent_consultation_id'] as int?;
 
+    final isControlBooking = (widget.doctor['is_control'] as int? ?? 0) == 1;
     if (consultationArgs == null) {
       if (petId == null ||
           scheduleId == null ||
-          complaint.text.trim().isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Lengkapi hewan, jadwal, dan keluhan.')));
+          (!isControlBooking && complaint.text.trim().isEmpty)) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(isControlBooking
+                ? 'Lengkapi hewan dan jadwal kontrol.'
+                : 'Lengkapi hewan, jadwal, dan keluhan.')));
         return;
       }
     } else {
@@ -75,11 +159,14 @@ class _BookingScreenState extends State<BookingScreen> {
       }
     }
 
-    // Double check availability to prevent race conditions
+    // Double check availability and expiration to prevent race conditions
     final selectedSchedule = schedules.firstWhere((s) => s['id'] == scheduleId);
-    if (selectedSchedule['status'] != 'available') {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Jadwal ini sudah tidak tersedia. Silakan pilih jadwal lain.')));
+    if (selectedSchedule['status'] != 'available' ||
+        DatabaseHelper.isScheduleExpired(
+            selectedSchedule['date']?.toString() ?? '',
+            selectedSchedule['time']?.toString() ?? '')) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Jadwal ini sudah lewat atau tidak tersedia. Silakan pilih jadwal lain.')));
       return;
     }
 
@@ -89,15 +176,21 @@ class _BookingScreenState extends State<BookingScreen> {
       int newConsultationId;
       if (consultationArgs == null) {
         // Legacy path
+        final isControlBooking = (widget.doctor['is_control'] as int? ?? 0) == 1;
+        final cleanComplaint = complaint.text.trim().isNotEmpty
+            ? complaint.text.trim()
+            : (isControlBooking ? 'Pemeriksaan Ulang / Kontrol' : 'Pemeriksaan Kesehatan');
         newConsultationId = await provider.create(
             petId: petId!,
             doctorId: int.parse(widget.doctor['id'].toString()),
             scheduleId: scheduleId!,
-            complaint: complaint.text,
-            method: consultationMethod);
+            complaint: cleanComplaint,
+            method: consultationMethod,
+            isControl: isControlBooking ? 1 : 0,
+            parentConsultationId: parentConsultationId);
       } else {
         newConsultationId = await provider.createControlConsultation(
-            petId: int.parse(consultationArgs['pet_id'].toString()),
+            petId: petId ?? int.parse(consultationArgs['pet_id'].toString()),
             doctorId: int.parse(widget.doctor['id'].toString()),
             scheduleId: scheduleId!,
             complaint: consultationArgs['complaint'] as String,
@@ -130,10 +223,30 @@ class _BookingScreenState extends State<BookingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+
     Map<String, List<Map<String, Object?>>> groupedSchedules = {};
     for (var s in schedules.where((s) => s['status'] == 'available')) {
-      final date = s['date'] as String;
+      final date = s['date']?.toString() ?? '';
+      final time = s['time']?.toString() ?? '';
+
+      // Lewati jadwal yang sudah lewat dari waktu saat ini
+      if (DatabaseHelper.isScheduleExpired(date, time)) continue;
+
       groupedSchedules.putIfAbsent(date, () => []).add(s);
+    }
+
+    // Urutkan jam slot per tanggal agar urut dari yang paling pagi
+    for (var entry in groupedSchedules.entries) {
+      entry.value.sort((a, b) =>
+          (a['time']?.toString() ?? '').compareTo(b['time']?.toString() ?? ''));
+    }
+
+    // Reset scheduleId jika tidak ada dalam pilihan jam yang valid pada tanggal terpilih
+    if (scheduleId != null &&
+        selectedDate != null &&
+        !(groupedSchedules[selectedDate]?.any((s) => s['id'] == scheduleId) ?? false)) {
+      scheduleId = null;
     }
 
     return Scaffold(
@@ -158,22 +271,42 @@ class _BookingScreenState extends State<BookingScreen> {
                       ]))
                 ])),
                 const SizedBox(height: 18),
-                if (widget.doctor['consultationArgs'] == null) ...[
-                  DropdownButtonFormField<int>(
-                      value: petId,
-                      decoration:
-                          const InputDecoration(labelText: 'Pilih hewan'),
-                      items: pets
-                          .map((p) => DropdownMenuItem(
-                              value: p['id'] as int,
-                              child: Text('${p['name']} (${p['species']})')))
-                          .toList(),
-                      onChanged: (v) => setState(() => petId = v)),
-                  const SizedBox(height: 14),
-                ],
+                DropdownButtonFormField<int>(
+                    value: petId,
+                    decoration: InputDecoration(
+                      labelText: 'Pilih hewan',
+                      helperText: (widget.doctor['is_control'] == 1 || widget.doctor['pet_id'] != null || widget.doctor['consultationArgs'] != null)
+                          ? 'Otomatis terisi dari pilihan anabul sebelumnya'
+                          : null,
+                    ),
+                    items: pets
+                        .map((p) => DropdownMenuItem(
+                            value: (p['id'] as num).toInt(),
+                            child: Text('${p['name']} (${p['species']})')))
+                        .toList(),
+                    onChanged: (v) => setState(() => petId = v)),
+                const SizedBox(height: 14),
                 if (groupedSchedules.isEmpty)
-                  const Text('Tidak ada jadwal tersedia',
-                      style: TextStyle(color: Colors.red))
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade50,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.red.shade200),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.event_busy, color: Colors.red.shade700, size: 24),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Tidak ada jadwal konsultasi yang tersedia untuk dokter ini di waktu mendatang.',
+                            style: TextStyle(color: Colors.red.shade900, fontWeight: FontWeight.w600, fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
                 else ...[
                   const Text('Pilih Tanggal',
                       style:
@@ -188,7 +321,8 @@ class _BookingScreenState extends State<BookingScreen> {
                     ),
                     onTap: () async {
                       if (groupedSchedules.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Dokter ini belum memiliki jadwal.')));
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                            content: Text('Tidak ada jadwal tersedia di waktu mendatang untuk dokter ini.')));
                         return;
                       }
                       
@@ -200,7 +334,8 @@ class _BookingScreenState extends State<BookingScreen> {
                       }).toList()..sort();
 
                       if (validDates.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Tidak ada jadwal ke depannya untuk dokter ini.')));
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                            content: Text('Tidak ada jadwal tersedia di waktu mendatang untuk dokter ini.')));
                         return;
                       }
 
@@ -215,7 +350,7 @@ class _BookingScreenState extends State<BookingScreen> {
                         lastDate: DateTime(2030),
                         selectableDayPredicate: (day) {
                           final dateStr = DateFormat('yyyy-MM-dd').format(day);
-                          return groupedSchedules.containsKey(dateStr);
+                          return groupedSchedules.containsKey(dateStr) && (groupedSchedules[dateStr]?.isNotEmpty ?? false);
                         },
                       );
                       if (date != null) {
@@ -233,7 +368,28 @@ class _BookingScreenState extends State<BookingScreen> {
                             fontWeight: FontWeight.bold, fontSize: 16)),
                     const SizedBox(height: 8),
                     if (groupedSchedules[selectedDate] == null || groupedSchedules[selectedDate]!.isEmpty)
-                      const Text('Tidak ada jadwal tersedia di tanggal ini.', style: TextStyle(color: Colors.grey, fontStyle: FontStyle.italic))
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.shade50,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.amber.shade200),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.info_outline, size: 18, color: Colors.amber.shade800),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                selectedDate == todayStr
+                                    ? 'Tidak ada jadwal tersedia di waktu setelahnya untuk hari ini.'
+                                    : 'Tidak ada jadwal tersedia di tanggal ini.',
+                                style: TextStyle(color: Colors.amber.shade900, fontSize: 13),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
                     else
                       Wrap(
                         spacing: 8,
@@ -241,7 +397,7 @@ class _BookingScreenState extends State<BookingScreen> {
                         children: (groupedSchedules[selectedDate] ?? []).map((s) {
                           final isSelected = scheduleId == s['id'];
                           return ChoiceChip(
-                            label: Text(s['time'] as String),
+                            label: Text(DatabaseHelper.formatToTimeRange(s['time']?.toString() ?? '')),
                             selected: isSelected,
                             onSelected: (bool selected) {
                               setState(() {
@@ -261,18 +417,49 @@ class _BookingScreenState extends State<BookingScreen> {
                       decoration: const InputDecoration(
                           labelText: 'Deskripsi singkat',
                           alignLabelWithHint: true)),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                 ],
-                DropdownButtonFormField<String>(
-                    value: consultationMethod,
-                    decoration:
-                        const InputDecoration(labelText: 'Metode Konsultasi'),
-                    items: ['Chat', 'Voice Call', 'Video Call']
-                        .map((m) => DropdownMenuItem(value: m, child: Text(m)))
-                        .toList(),
-                    onChanged: (v) =>
-                        setState(() => consultationMethod = v ?? 'Chat')),
-                const SizedBox(height: 24),
+                // Kebijakan Refund Notice
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color.fromARGB(255, 250, 240, 240),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color.fromARGB(255, 241, 188, 188)),
+                  ),
+                  child: const Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.info_outline, color: Color.fromARGB(255, 209, 2, 2), size: 20),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Pemesanan & Pembatalan',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: Color.fromARGB(255, 212, 15, 15),
+                              ),
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              '• Jadwal konsultasi akan di-booking resmi setelah pembayaran berhasil diselesaikan.\n• Pembatalan maksimal 30 menit sebelum jadwal sesi: Dana kembali 100% (Refund penuh).\n• Pembatalan kurang dari 30 menit sebelum jadwal sesi: Dana hangus / uang tidak dapat dikembalikan.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF4A6572),
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
                 isSubmitting
                     ? const Center(child: CircularProgressIndicator())
                     : ElevatedButton(

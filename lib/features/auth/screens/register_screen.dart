@@ -1,15 +1,6 @@
-import '../auth_utils.dart';
-import 'dart:async';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../app/routes.dart';
-import '../../../app/theme.dart';
-import '../../../core/widgets/common_widgets.dart';
-import '../../../providers/auth_provider.dart';
-import '../../../services/whapi_service.dart';
-import '../../../app/theme.dart';
-import '../../../core/widgets/common_widgets.dart';
 import '../../../providers/auth_provider.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -38,31 +29,144 @@ class _RegisterScreenState extends State<RegisterScreen> {
     });
   }
 
+  void _showMissingFieldsAlert(List<String> missingFields) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.warning_amber_rounded, color: Colors.red.shade700, size: 22),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'Form Belum Lengkap',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F2646),
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 360),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Mohon lengkapi atau perbaiki data pada form berikut sebelum melanjutkan pendaftaran:',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.4),
+                ),
+                const SizedBox(height: 12),
+                ...missingFields.map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.error_outline_rounded, size: 16, color: Colors.red.shade600),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            item,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF0F2646),
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF45A5C7),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            ),
+            child: const Text(
+              'Mengerti, Lengkapi Form',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> submit() async {
-    if (!form.currentState!.validate() || !agreeToTerms) return;
+    form.currentState?.validate();
+
+    final List<String> missingFields = [];
+    if (name.text.trim().isEmpty) {
+      missingFields.add('Nama lengkap');
+    }
+    if (address.text.trim().isEmpty) {
+      missingFields.add('Alamat domisili');
+    }
+    if (phone.text.trim().isEmpty) {
+      missingFields.add('Nomor telepon');
+    }
+    if (email.text.trim().isEmpty) {
+      missingFields.add('Email');
+    } else if (!email.text.contains('@') || !email.text.contains('.')) {
+      missingFields.add('Format Email tidak valid');
+    }
+    if (password.text.isEmpty) {
+      missingFields.add('Kata sandi');
+    }
+    if (!agreeToTerms) {
+      missingFields.add('Persetujuan Syarat & Ketentuan serta Kebijakan Privasi');
+    }
+
+    if (missingFields.isNotEmpty) {
+      _showMissingFieldsAlert(missingFields);
+      return;
+    }
     
     // Tampilkan loading
     final auth = context.read<AuthProvider>();
     
+    final cleanEmail = email.text.trim().toLowerCase();
     bool success = await auth.register(
-      name: name.text,
-      email: email.text,
+      name: name.text.trim(),
+      email: cleanEmail,
       password: password.text,
-      phone: phone.text,
+      phone: phone.text.trim(),
     );
     
     if (success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Kode OTP (6 digit) telah dikirim ke Email Anda.')),
+        const SnackBar(content: Text('Kode OTP telah dikirim ke Email Anda.')),
       );
       Navigator.pushNamed(
         context, 
         AppRoutes.otp, 
         arguments: {
-          'email': email.text,
-          'name': name.text,
+          'email': cleanEmail,
+          'name': name.text.trim(),
           'password': password.text,
-          'phone': phone.text,
+          'phone': phone.text.trim(),
         }
       );
     } else if (mounted) {
@@ -160,7 +264,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               const SizedBox(height: 32),
               ElevatedButton(
-                onPressed: agreeToTerms ? (auth.loading ? null : submit) : null,
+                onPressed: auth.loading ? null : submit,
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 50),
                   backgroundColor: const Color(0xFF45A5C7),
@@ -218,7 +322,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         children: [
           Text(label,
               style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: Color(0xFF0F2646))),
           const SizedBox(height: 8),
@@ -254,7 +358,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         children: [
           const Text('Kata sandi',
               style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                   color: Color(0xFF0F2646))),
           const SizedBox(height: 8),

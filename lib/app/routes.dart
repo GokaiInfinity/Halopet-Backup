@@ -2,6 +2,7 @@ class AppRoutes {
   static const splash = '/';
   static const welcome = '/welcome';
   static const login = '/login';
+  static const registerRole = '/register-role';
   static const register = '/register';
   static const forgot = '/forgot-password';
   static const otp = '/otp';
@@ -45,10 +46,15 @@ class AppRoutes {
   static const chat = '/owner/chat';
   static const ownerMedical = '/owner/medical';
   static const ownerProfile = '/owner/profile';
+  static const ownerProfileDetail = '/owner/profile-detail';
   static const editProfile = '/owner/edit-profile';
+  static const userActivityLog = '/user/activity-log';
+  static const changePassword = '/change-password';
+  static const ownerNotifications = '/owner/notifications';
   static const notificationSettings = '/owner/notification-settings';
 
   static const doctorHome = '/doctor';
+  static const doctorRegister = '/doctor/register';
   static const doctorNotifications = '/doctor/notifications';
   static const doctorSchedule = '/doctor/schedule';
   static const doctorConsultations = '/doctor/consultations';
@@ -69,15 +75,15 @@ class AppRoutes {
   static const doctorSupport = '/doctor/support';
 
   static const adminHome = '/admin';
+  static const adminRegister = '/admin/register';
   static const adminNotifications = '/admin/notifications';
   static const adminPatients = '/admin/patients';
   static const adminFilteredPatients = '/admin/filtered-patients';
   static const adminPatientDetail = '/admin/patient-detail';
   static const adminDoctors = '/admin/doctors';
+  static const adminDoctorDetail = '/admin/doctor-detail';
   static const adminFilteredDoctors = '/admin/filtered-doctors';
   static const adminAddDoctor = '/admin/add-doctor';
-  static const adminServices = '/admin/services';
-  static const adminServiceCategories = '/admin/service-categories';
   static const adminMedicines = '/admin/medicines';
   static const adminAddMedicine = '/admin/add-medicine';
   static const adminTransactions = '/admin/transactions';
@@ -89,4 +95,6 @@ class AppRoutes {
   static const adminIntegration = '/admin/settings/integration';
   static const adminNotificationSettings = '/admin/notification-settings';
   static const adminUsers = '/admin/users';
+  static const adminUserDetail = '/admin/user-detail';
+  static const adminOwnerDetail = '/admin/owner-detail';
 }

@@ -6,9 +6,9 @@ import 'package:provider/provider.dart';
 import '../../app/routes.dart';
 import '../../core/widgets/role_scaffolds.dart';
 import '../../providers/auth_provider.dart';
-import 'package:halopet_mobile/features/admin/admin_inventory_screens.dart';
 import 'package:halopet_mobile/features/admin/admin_detailed_report_screen.dart';
 import 'package:halopet_mobile/database/database_helper.dart';
+import '../../services/email_service.dart';
 
 // ==== MOCKUP 17: TRANSAKSI & PEMBAYARAN ====
 class AdminTransactionScreen extends StatelessWidget {
@@ -18,7 +18,7 @@ class AdminTransactionScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return AdminScaffold(
       title: 'Transaksi & Pembayaran',
-      index: 2, // Bottom Nav Index 2
+      index: 4, // Bottom Nav Index 4 (Laporan/Keuangan)
       body: SafeArea(
         child: Column(
           children: [
@@ -210,7 +210,7 @@ class _AdminReportScreenState extends State<AdminReportScreen> {
   Widget build(BuildContext context) {
     return AdminScaffold(
       title: 'Laporan & Statistik',
-      index: 3, // Bottom Nav Index 3
+      index: 4, // Bottom Nav Index 4
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -220,12 +220,31 @@ class _AdminReportScreenState extends State<AdminReportScreen> {
               // DATE PICKER REMOVED (Replaced by Calendar Icon below)
 
               // RINGKASAN
-              const Text('Ringkasan',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                      color: Color(0xFF0F2646))),
-              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Ringkasan',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                          color: Color(0xFF0F2646))),
+                  TextButton.icon(
+                    onPressed: () =>
+                        Navigator.pushNamed(context, AppRoutes.adminTransactions),
+                    icon: const Icon(Icons.receipt_long_outlined,
+                        size: 18, color: Color(0xFF2196F3)),
+                    label: const Text(
+                      'Transaksi & Pembayaran >',
+                      style: TextStyle(
+                        color: Color(0xFF2196F3),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
               FutureBuilder<Map<String, dynamic>>(
                 future: DatabaseHelper.instance.getAdminReportStats(
                   startDate: _startDate,
@@ -253,11 +272,49 @@ class _AdminReportScreenState extends State<AdminReportScreen> {
                     ),
                     children: [
                       _buildStatCard(
-                          'Total Konsultasi', '${stats['total_konsultasi']}', '+0%', Colors.green),
-                      _buildStatCard('Total Pasien', '${stats['total_pasien']}', '+0%', Colors.green),
+                        'Total Konsultasi',
+                        '${stats['total_konsultasi']}',
+                        '+0%',
+                        Colors.green,
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          AppRoutes.adminConsultations,
+                          arguments: {
+                            'startDate': _startDate,
+                            'endDate': _endDate,
+                          },
+                        ),
+                      ),
                       _buildStatCard(
-                          'Pendapatan', 'Rp ${stats['pendapatan']}', '+0%', Colors.green),
-                      _buildStatCard('Transaksi', '${stats['transaksi']}', '+0%', Colors.green),
+                        'Total Pasien',
+                        '${stats['total_pasien']}',
+                        '+0%',
+                        Colors.green,
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          AppRoutes.adminFilteredPatients,
+                          arguments: {
+                            'startDate': _startDate,
+                            'endDate': _endDate,
+                          },
+                        ),
+                      ),
+                      _buildStatCard(
+                        'Pendapatan',
+                        'Rp ${stats['pendapatan']}',
+                        '+0%',
+                        Colors.green,
+                        onTap: () => Navigator.pushNamed(
+                            context, AppRoutes.adminTransactions),
+                      ),
+                      _buildStatCard(
+                        'Transaksi',
+                        '${stats['transaksi']}',
+                        '+0%',
+                        Colors.green,
+                        onTap: () => Navigator.pushNamed(
+                            context, AppRoutes.adminTransactions),
+                      ),
                     ],
                   );
                 }
@@ -290,34 +347,52 @@ class _AdminReportScreenState extends State<AdminReportScreen> {
     );
   }
 
-  Widget _buildStatCard(
-      String title, String value, String percent, Color percentColor) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
+  Widget _buildStatCard(String title, String value, String percent,
+      Color percentColor, {VoidCallback? onTap}) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(title,
-              style: const TextStyle(color: Color(0xFF7A93AA), fontSize: 12)),
-          const SizedBox(height: 8),
-          Text(value,
-              style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 16,
-                  color: Color(0xFF0F2646))),
-          const SizedBox(height: 4),
-          Text(percent,
-              style: TextStyle(
-                  color: percentColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12)),
-        ],
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.grey.shade200),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(title,
+                        style: const TextStyle(
+                            color: Color(0xFF7A93AA), fontSize: 12)),
+                  ),
+                  if (onTap != null)
+                    const Icon(Icons.chevron_right,
+                        size: 16, color: Color(0xFF7A93AA)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(value,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16,
+                      color: Color(0xFF0F2646))),
+              const SizedBox(height: 4),
+              Text(percent,
+                  style: TextStyle(
+                      color: percentColor,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12)),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -566,7 +641,7 @@ class AdminSettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return AdminScaffold(
       title: 'Pengaturan Sistem',
-      index: 4, // Bottom Nav Index 4
+      index: 5, // Bottom Nav Index 5 (Akun)
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
@@ -577,17 +652,9 @@ class AdminSettingsScreen extends StatelessWidget {
                     Navigator.pushNamed(context, AppRoutes.adminTickets)),
             _buildSettingItem(Icons.person_outline, 'Profil Admin',
                 'Kelola informasi akun admin'),
-            _buildSettingItem(Icons.storefront_outlined, 'Pengaturan Klinik',
-                'Informasi dan detail klinik'),
-            _buildSettingItem(Icons.access_time, 'Jam Operasional',
-                'Atur jam buka dan tutup'),
             _buildSettingItem(Icons.notifications_none, 'Pengaturan Notifikasi',
                 'Pengaturan notifikasi sistem',
                 onTap: () => Navigator.pushNamed(context, AppRoutes.adminNotificationSettings)),
-            _buildSettingItem(
-                Icons.restore, 'Backup & Restore', 'Kelola data cadangan'),
-            _buildSettingItem(
-                Icons.security, 'Keamanan', 'Pengaturan keamanan akun'),
             _buildSettingItem(
                 Icons.api, 'Integrasi', 'API & integrasi pihak ketiga',
                 onTap: () => Navigator.pushNamed(context, AppRoutes.adminIntegration)),
@@ -653,8 +720,42 @@ class AdminSettingsScreen extends StatelessWidget {
 }
 
 // ==== MOCKUP: PENGATURAN INTEGRASI ====
-class AdminIntegrationScreen extends StatelessWidget {
+class AdminIntegrationScreen extends StatefulWidget {
   const AdminIntegrationScreen({super.key});
+
+  @override
+  State<AdminIntegrationScreen> createState() => _AdminIntegrationScreenState();
+}
+
+class _AdminIntegrationScreenState extends State<AdminIntegrationScreen> {
+  final TextEditingController _smtpUserCtrl = TextEditingController();
+  final TextEditingController _smtpPassCtrl = TextEditingController();
+  bool _obscurePass = true;
+  bool _loadingSmtp = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSmtp();
+  }
+
+  Future<void> _loadSmtp() async {
+    final cfg = await EmailService.getSmtpConfig();
+    if (mounted) {
+      setState(() {
+        _smtpUserCtrl.text = cfg['user'] ?? '';
+        _smtpPassCtrl.text = cfg['pass'] ?? '';
+        _loadingSmtp = false;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _smtpUserCtrl.dispose();
+    _smtpPassCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -675,6 +776,79 @@ class AdminIntegrationScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const Text('Notifikasi Email (SMTP Gmail)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF0F2646))),
+            const SizedBox(height: 8),
+            const Text(
+              'Konfigurasi akun Gmail & 16-digit App Password Google untuk pengiriman otomatis email penerimaan dan penolakan registrasi dokter/admin.',
+              style: TextStyle(color: Color(0xFF7A93AA), fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            if (_loadingSmtp)
+              const Center(child: CircularProgressIndicator())
+            else ...[
+              const Text('Email Gmail Pengirim', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _smtpUserCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: InputDecoration(
+                  hintText: 'contoh: halopet.id@gmail.com',
+                  prefixIcon: const Icon(Icons.email_outlined, color: Color(0xFF45A5C7)),
+                  filled: true,
+                  fillColor: Colors.grey.shade50,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('App Password Gmail (16 Digit)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _smtpPassCtrl,
+                obscureText: _obscurePass,
+                decoration: InputDecoration(
+                  hintText: '16 digit sandi aplikasi Google',
+                  prefixIcon: const Icon(Icons.key_outlined, color: Color(0xFF45A5C7)),
+                  filled: true,
+                  fillColor: Colors.grey.shade50,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)),
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscurePass ? Icons.visibility_off : Icons.visibility, color: Colors.grey, size: 20),
+                    onPressed: () => setState(() => _obscurePass = !_obscurePass),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () async {
+                    await EmailService.saveSmtpConfig(
+                      user: _smtpUserCtrl.text.trim(),
+                      pass: _smtpPassCtrl.text.trim(),
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Konfigurasi SMTP Gmail berhasil disimpan!'),
+                          backgroundColor: Color(0xFF2E7D32),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.save_outlined, color: Colors.white, size: 18),
+                  label: const Text('Simpan Konfigurasi Email SMTP', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF45A5C7),
+                    minimumSize: const Size(double.infinity, 48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    elevation: 0,
+                  ),
+                ),
+              ),
+            ],
+            const Divider(height: 48),
             const Text('Payment Gateway', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF0F2646))),
             const SizedBox(height: 8),
             const Text('Kelola integrasi dengan pihak ketiga untuk sistem pembayaran (Midtrans).', style: TextStyle(color: Color(0xFF7A93AA))),
@@ -750,36 +924,30 @@ class AdminIntegrationScreen extends StatelessWidget {
 }
 
 // ==== MOCKUP 20: PENGGUNA & AKSES ====
-class AdminUserAccessScreen extends StatelessWidget {
+class AdminUserAccessScreen extends StatefulWidget {
   const AdminUserAccessScreen({super.key});
 
   @override
+  State<AdminUserAccessScreen> createState() => _AdminUserAccessScreenState();
+}
+
+class _AdminUserAccessScreenState extends State<AdminUserAccessScreen> {
+  Key _refreshKey = UniqueKey();
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios,
-              color: Color(0xFF0F2646), size: 20),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text('Pengguna & Akses',
-            style: TextStyle(
-                color: Color(0xFF0F2646), fontWeight: FontWeight.w800)),
-        centerTitle: true,
-        actions: [
-          IconButton(
-              icon: const Icon(Icons.add, color: Color(0xFF0F2646)),
-              onPressed: () {}),
-        ],
-      ),
+    final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    final initialIndex = args?['initialIndex'] as int? ?? 0;
+
+    return AdminScaffold(
+      title: 'Pengguna & Akses',
+      index: 1, // Bottom Nav Index 1 (Pengguna)
       body: SafeArea(
         child: Column(
           children: [
             // TABS
             DefaultTabController(
+              initialIndex: initialIndex,
               length: 4,
               child: Expanded(
                 child: Column(
@@ -805,14 +973,15 @@ class AdminUserAccessScreen extends StatelessWidget {
                         tabs: const [
                           Tab(text: 'Semua'),
                           Tab(text: 'Admin'),
-                          Tab(text: 'Staf'),
-                          Tab(text: 'Resepsionis'),
+                          Tab(text: 'Dokter'),
+                          Tab(text: 'Pemilik Hewan'),
                         ],
                       ),
                     ),
                     const SizedBox(height: 24),
                     Expanded(
                       child: FutureBuilder<List<Map<String, dynamic>>>(
+                        key: _refreshKey,
                         future: DatabaseHelper.instance.getAllUsers(),
                         builder: (context, snapshot) {
                           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -825,8 +994,8 @@ class AdminUserAccessScreen extends StatelessWidget {
                             children: [
                               _buildUserList(users),
                               _buildUserList(users.where((u) => u['role'] == 'admin').toList()),
+                              _buildDoctorSection(users.where((u) => u['role'] == 'doctor').toList()),
                               _buildUserList(users.where((u) => u['role'] == 'owner').toList()),
-                              _buildUserList(users.where((u) => u['role'] == 'doctor').toList()),
                             ],
                           );
                         }
@@ -842,80 +1011,361 @@ class AdminUserAccessScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildDoctorSection(List<Map<String, dynamic>> doctors) {
+    return Column(
+      children: [
+        Expanded(
+          child: doctors.isEmpty
+              ? const Center(child: Text("Belum ada dokter terdaftar"))
+              : _buildUserList(doctors),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+          child: ElevatedButton(
+            onPressed: () async {
+              final res = await Navigator.pushNamed(
+                  context, AppRoutes.adminAddDoctor);
+              if (res == true && mounted) {
+                setState(() {
+                  _refreshKey = UniqueKey();
+                });
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2196F3),
+              minimumSize: const Size(double.infinity, 50),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              elevation: 0,
+            ),
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.add, color: Colors.white),
+                SizedBox(width: 8),
+                Text('Tambah Dokter',
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: Colors.white)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildUserList(List<Map<String, dynamic>> users) {
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       itemCount: users.length,
       itemBuilder: (context, index) {
         final user = users[index];
-        final isActive = user['isActive'];
-        final bool active = isActive == null ? true : (isActive == 1 || isActive == true);
-        return _buildUserItem(
-            user['name']?.toString() ?? 'Unknown', 
-            user['email']?.toString() ?? '', 
-            user['role']?.toString() ?? 'owner', 
-            active);
+        final isDoctor = user['role'] == 'doctor';
+        final isAdmin = user['role'] == 'admin';
+        final bool isActive;
+        if (isDoctor) {
+          final verifiedVal = user['verified'] ?? user['doctor_verified'];
+          isActive = (verifiedVal == 1 || verifiedVal == true);
+        } else if (isAdmin) {
+          final verifiedVal = user['user_verified'] ?? user['verified'];
+          isActive = (verifiedVal == null ? true : (verifiedVal == 1 || verifiedVal == true));
+        } else {
+          final activeVal = user['isActive'];
+          isActive = (activeVal == null ? true : (activeVal == 1 || activeVal == true));
+        }
+
+        return _buildUserItem(user, isActive, isDoctor, isAdmin);
       },
     );
   }
 
-  Widget _buildUserItem(String name, String email, String role, bool isActive) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        children: [
-          const CircleAvatar(
-            radius: 20,
-            backgroundColor: Color(0xFFE6F0F9),
-            child: Icon(Icons.person, color: Colors.blue, size: 20),
+  Future<void> _confirmDeleteAccount(Map<String, dynamic> user, bool isDoctor, bool isAdmin) async {
+    final name = user['name']?.toString() ?? 'Pengguna';
+    final email = user['email']?.toString() ?? '-';
+    final roleLabel = isDoctor ? 'Dokter' : (isAdmin ? 'Admin' : 'Pengguna');
+
+    if (email.trim().toLowerCase() == 'admin@halopet.com') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Akun Owner / Super Admin utama (admin@halopet.com) tidak dapat dihapus.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            const Icon(Icons.delete_forever_outlined, color: Colors.red),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Hapus Akun $roleLabel?',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: Color(0xFF0F2646)),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          'Apakah Anda yakin ingin menghapus akun ${roleLabel.toLowerCase()} "$name" ($email) secara permanen dari sistem & database?\n\nTindakan ini tidak dapat dibatalkan.',
+          style: const TextStyle(color: Color(0xFF7A93AA), fontSize: 13.5, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal', style: TextStyle(color: Color(0xFF7A93AA))),
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w800, color: Color(0xFF0F2646))),
-                const SizedBox(height: 4),
-                Text(email,
-                    style: const TextStyle(
-                        color: Color(0xFF7A93AA), fontSize: 12)),
-              ],
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.delete_outline, color: Colors.white, size: 18),
+            label: const Text(
+              'Ya, Hapus Akun',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
+            style: ElevatedButton.styleFrom(
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              backgroundColor: Colors.red.shade700,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(role,
-                  style: const TextStyle(
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      final rawId = user['id'];
+      final userId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '') ?? 0;
+      final rawDocId = user['doctor_id'];
+      final docId = rawDocId is int ? rawDocId : int.tryParse(rawDocId?.toString() ?? '');
+
+      if (isDoctor) {
+        await DatabaseHelper.instance.deleteDoctorRegistration(docId ?? userId);
+      } else {
+        await DatabaseHelper.instance.deleteUserRegistration(userId);
+      }
+
+      if (mounted) {
+        setState(() {
+          _refreshKey = UniqueKey();
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Akun ${roleLabel.toLowerCase()} "$name" berhasil dihapus secara permanen.'),
+            backgroundColor: Colors.red.shade800,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menghapus akun: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Widget _buildUserItem(Map<String, dynamic> user, bool isActive, bool isDoctor, bool isAdmin) {
+    final currentUserId = context.watch<AuthProvider>().user?.id;
+    final rawId = user['id'];
+    final targetUserId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+    final isSelf = currentUserId != null && targetUserId != null && currentUserId == targetUserId;
+
+    final rawName = user['name']?.toString() ?? 'Unknown';
+    final name = rawName.startsWith('drh.') ? 'Drh.${rawName.substring(4)}' : rawName;
+    final email = user['email']?.toString() ?? '';
+    final isTargetOwner = email.trim().toLowerCase() == 'admin@halopet.com';
+    final role = isTargetOwner ? 'Owner (Super Admin)' : (user['role']?.toString() ?? 'owner');
+    final specialist = user['specialist']?.toString();
+    final department = user['department']?.toString();
+    final rawVerif = isDoctor
+        ? (user['verified'] ?? user['doctor_verified'])
+        : (user['user_verified'] ?? user['verified']);
+    final isRejected = (isDoctor || isAdmin) && (rawVerif == -1 || rawVerif == '-1');
+    final canDelete = !isSelf && !isTargetOwner;
+
+    return GestureDetector(
+      onTap: () async {
+        if (isDoctor) {
+          final res = await Navigator.pushNamed(
+            context,
+            AppRoutes.adminDoctorDetail,
+            arguments: user,
+          );
+          if (res == true && mounted) {
+            setState(() {
+              _refreshKey = UniqueKey();
+            });
+          }
+        } else if (isAdmin) {
+          final res = await Navigator.pushNamed(
+            context,
+            AppRoutes.adminUserDetail,
+            arguments: user,
+          );
+          if (res == true && mounted) {
+            setState(() {
+              _refreshKey = UniqueKey();
+            });
+          }
+        } else {
+          final res = await Navigator.pushNamed(
+            context,
+            AppRoutes.adminOwnerDetail,
+            arguments: user,
+          );
+          if (res == true && mounted) {
+            setState(() {
+              _refreshKey = UniqueKey();
+            });
+          }
+        }
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.grey.shade200),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.02),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: isDoctor 
+                  ? const Color(0xFFE6F4F8) 
+                  : (isAdmin ? const Color(0xFFE8F4FD) : const Color(0xFFE6F0F9)),
+              child: Icon(
+                isDoctor 
+                    ? Icons.medical_services_outlined 
+                    : (isAdmin ? Icons.admin_panel_settings_outlined : Icons.person),
+                color: isDoctor 
+                    ? const Color(0xFF45A5C7) 
+                    : (isAdmin ? const Color(0xFF0F2646) : Colors.blue),
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
                       color: Color(0xFF0F2646),
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: isActive ? Colors.green.shade50 : Colors.red.shade50,
-                  borderRadius: BorderRadius.circular(8),
+                      fontSize: 15,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    email,
+                    style: const TextStyle(color: Color(0xFF7A93AA), fontSize: 12),
+                  ),
+                  if (isDoctor && specialist != null && specialist.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      'Spesialis: $specialist',
+                      style: const TextStyle(
+                        color: Color(0xFF45A5C7),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ] else if (isAdmin && department != null && department.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      'Divisi: $department',
+                      style: const TextStyle(
+                        color: Color(0xFF0F2646),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  role,
+                  style: const TextStyle(
+                    color: Color(0xFF0F2646),
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-                child: Text(
-                  isActive ? 'Aktif' : 'Nonaktif',
-                  style: TextStyle(
-                      color: isActive ? Colors.green : Colors.red,
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: isActive
+                        ? Colors.green.shade50
+                        : (isRejected
+                            ? Colors.red.shade50
+                            : ((isDoctor || isAdmin) ? Colors.amber.shade50 : Colors.red.shade50)),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isActive
+                          ? Colors.green.shade200
+                          : (isRejected
+                              ? Colors.red.shade200
+                              : ((isDoctor || isAdmin) ? Colors.amber.shade300 : Colors.red.shade200)),
+                    ),
+                  ),
+                  child: Text(
+                    isActive
+                        ? 'Aktif'
+                        : (isRejected
+                            ? 'Non-Aktif'
+                            : ((isDoctor || isAdmin) ? 'Non-Aktif (Belum Terverifikasi)' : 'Non-Aktif')),
+                    style: TextStyle(
+                      color: isActive
+                          ? Colors.green.shade800
+                          : (isRejected
+                              ? Colors.red.shade800
+                              : ((isDoctor || isAdmin) ? Colors.orange.shade900 : Colors.red)),
                       fontSize: 10,
-                      fontWeight: FontWeight.bold),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
+              ],
+            ),
+            if (canDelete) ...[
+              const SizedBox(width: 6),
+              IconButton(
+                onPressed: () => _confirmDeleteAccount(user, isDoctor, isAdmin),
+                tooltip: isDoctor ? 'Hapus Akun Dokter' : (isAdmin ? 'Hapus Akun Admin' : 'Hapus Akun Pengguna'),
+                constraints: const BoxConstraints(),
+                padding: const EdgeInsets.all(6),
+                icon: Icon(Icons.delete_outline_rounded, size: 20, color: Colors.red.shade600),
               ),
             ],
-          ),
-        ],
+            const SizedBox(width: 4),
+            const Icon(Icons.arrow_forward_ios, size: 14, color: Color(0xFFB0C4D9)),
+          ],
+        ),
       ),
     );
   }

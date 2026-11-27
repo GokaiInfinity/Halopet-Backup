@@ -60,9 +60,9 @@ class PetProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> saveVaccination(Map<String, Object?> data) async {
+  Future<bool> saveVaccination(Map<String, Object?> data, {bool logActivity = true}) async {
     try {
-      await DatabaseHelper.instance.addVaccination(data);
+      await DatabaseHelper.instance.addVaccination(data, logActivity: logActivity);
       await loadDetails(data['pet_id'] as int);
       return true;
     } catch (e) {
@@ -81,9 +81,9 @@ class PetProvider extends ChangeNotifier {
     await DatabaseHelper.instance.clearVaccinations(petId);
   }
 
-  Future<bool> saveDisease(Map<String, Object?> data) async {
+  Future<bool> saveDisease(Map<String, Object?> data, {bool logActivity = true}) async {
     try {
-      await DatabaseHelper.instance.addDisease(data);
+      await DatabaseHelper.instance.addDisease(data, logActivity: logActivity);
       await loadDetails(data['pet_id'] as int);
       return true;
     } catch (e) {

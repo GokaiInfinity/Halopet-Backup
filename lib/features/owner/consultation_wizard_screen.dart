@@ -1,12 +1,13 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../providers/pet_provider.dart';
 import '../../app/routes.dart';
 
-enum QuestionType { text, radio, checkbox, yesNo }
+enum QuestionType { text, radio, checkbox, yesNo, subYesNo }
 
 class ConsultationQuestion {
   final String key;
@@ -28,37 +29,35 @@ final Map<String, Map<String, List<ConsultationQuestion>>> serviceConfig = {
       ConsultationQuestion(key: 'keluhan_utama', question: 'Keluhan utama apa yang sedang dialami?', type: QuestionType.text),
       ConsultationQuestion(key: 'sejak_kapan', question: 'Sejak kapan keluhan muncul?', type: QuestionType.radio, options: ['Kurang dari 24 jam', '1 - 3 hari', 'Lebih dari 3 hari']),
       ConsultationQuestion(key: 'muncul_tiba_tiba', question: 'Apakah keluhan muncul tiba-tiba atau bertahap?', type: QuestionType.radio, options: ['Tiba-tiba', 'Bertahap']),
-      ConsultationQuestion(key: 'masih_makan', question: 'Apakah hewan masih mau makan?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'water_intake', question: 'Bagaimana nafsu minum hewan?', type: QuestionType.radio, options: ['Normal', 'Banyak Sekali (Polydipsia)', 'Tidak Mau Minum']),
-      ConsultationQuestion(key: 'terlihat_lemas', question: 'Apakah hewan terlihat lemas?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'mengalami_muntah', question: 'Apakah hewan mengalami muntah?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'mengalami_diare', question: 'Apakah hewan mengalami diare?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'batuk_bersin_sesak', question: 'Apakah ada batuk, bersin, atau sesak napas?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'suhu_panas', question: 'Apakah suhu tubuh hewan terasa panas?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'masih_aktif', question: 'Apakah hewan masih aktif seperti biasa?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'perubahan_perilaku', question: 'Apakah ada perubahan perilaku?', type: QuestionType.yesNo),
+      ConsultationQuestion(
+        key: 'apa_masih',
+        question: 'Apa masih:',
+        type: QuestionType.subYesNo,
+        options: ['Makan', 'Minum'],
+      ),
+      ConsultationQuestion(
+        key: 'gejala_dialami',
+        question: 'Gejala klinis apa saja yang dialami anabul saat ini? (Multiple Answer)',
+        type: QuestionType.checkbox,
+        options: [
+          'Muntah',
+          'Diare',
+          'Batuk, bersin, atau sesak napas',
+          'Suhu tubuh terasa panas / demam',
+          'Lemas / tidak aktif seperti biasa',
+          'Perubahan perilaku',
+          'Tidak ada gejala di atas',
+        ],
+      ),
       ConsultationQuestion(key: 'pernah_keluhan_sama', question: 'Apakah sebelumnya pernah mengalami keluhan yang sama?', type: QuestionType.yesNo),
     ],
     'Tambahan': [
-      ConsultationQuestion(key: 'pernah_diberi_obat', question: 'Apakah hewan pernah diberi obat sebelumnya?', type: QuestionType.yesNo),
+      ConsultationQuestion(key: 'pernah_diberi_obat', question: 'Apakah anabul pernah diberi obat sebelumnya?', type: QuestionType.yesNo),
       ConsultationQuestion(key: 'obat_apa', question: 'Obat apa yang sudah diberikan?', type: QuestionType.text),
-      ConsultationQuestion(key: 'hewan_lain_sakit', question: 'Apakah ada hewan lain di rumah yang sakit?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'baru_bepergian', question: 'Apakah hewan baru saja bepergian atau keluar rumah?', type: QuestionType.yesNo),
+      ConsultationQuestion(key: 'hewan_lain_sakit', question: 'Apakah ada anabul/hewan lain di rumah yang sakit?', type: QuestionType.yesNo),
+      ConsultationQuestion(key: 'baru_bepergian', question: 'Apakah anabul baru saja bepergian atau keluar rumah?', type: QuestionType.yesNo),
       ConsultationQuestion(key: 'perubahan_makanan', question: 'Apakah ada perubahan makanan dalam beberapa hari terakhir?', type: QuestionType.yesNo),
     ],
-    'Darurat': [
-      ConsultationQuestion(key: 'sulit_bernapas', question: 'Apakah hewan sulit bernapas?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'batuk_sesak', question: 'Apakah hewan batuk terus-menerus sampai tampak sesak?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'sangat_lemas', question: 'Apakah hewan tampak sangat lemas?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'tidak_bisa_berdiri', question: 'Apakah hewan tidak bisa berdiri?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'kejang', question: 'Apakah hewan kejang?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'tidak_sadar', question: 'Apakah hewan tidak sadar atau tidak merespons?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'suhu_sangat_panas', question: 'Apakah suhu tubuh terasa sangat panas?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'mucous_membrane', question: 'Angkat bibir hewan. Apa warna gusinya?', type: QuestionType.radio, options: ['Merah Muda (Normal)', 'Pucat / Putih', 'Biru (Sianosis)', 'Kuning (Jaundice)']),
-      ConsultationQuestion(key: 'crt', question: 'Tekan gusi selama 2 detik. Berapa lama warnanya kembali merah muda?', type: QuestionType.radio, options: ['Kurang dari 2 detik (Normal)', 'Lebih dari 2 detik (Abnormal)']),
-      ConsultationQuestion(key: 'tidak_makan_minum', question: 'Apakah hewan tidak mau makan dan minum sama sekali?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'perdarahan', question: 'Apakah ada perdarahan dari mulut, hidung, anus, atau urine?', type: QuestionType.yesNo),
-    ]
   },
   'Kulit dan Bulu': {
     'Wajib': [
@@ -87,18 +86,6 @@ final Map<String, Map<String, List<ConsultationQuestion>>> serviceConfig = {
       ConsultationQuestion(key: 'pemilik_gatal', question: 'Apakah pemilik atau anggota rumah juga mengalami gatal?', type: QuestionType.yesNo),
       ConsultationQuestion(key: 'bermain_di_luar', question: 'Apakah hewan sering bermain di luar rumah?', type: QuestionType.yesNo),
     ],
-    'Darurat': [
-      ConsultationQuestion(key: 'luka_terbuka_besar', question: 'Apakah ada luka terbuka yang besar?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'darah_terus_menerus', question: 'Apakah darah keluar terus-menerus?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'bengkak_cepat', question: 'Apakah ada bengkak cepat pada wajah, mata, mulut, atau leher?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'sulit_napas_alergi', question: 'Apakah hewan sulit bernapas setelah gigitan serangga, makanan, obat, atau vaksin?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'nanah_bau', question: 'Apakah ada nanah atau bau busuk dari luka?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'kulit_melepuh', question: 'Apakah kulit tampak melepuh atau terbakar?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'gigitan_hewan', question: 'Apakah luka terjadi akibat gigitan hewan lain?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'sangat_kesakitan', question: 'Apakah hewan tampak sangat kesakitan saat disentuh?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'jilat_sampai_berdarah', question: 'Apakah hewan terus menjilat luka sampai berdarah?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'disertai_demam_lemas', question: 'Apakah keluhan kulit disertai demam, lemas, atau tidak mau makan?', type: QuestionType.yesNo),
-    ]
   },
   'Pencernaan': {
     'Wajib': [
@@ -130,20 +117,6 @@ final Map<String, Map<String, List<ConsultationQuestion>>> serviceConfig = {
       ConsultationQuestion(key: 'kemungkinan_keracunan', question: 'Apakah ada kemungkinan keracunan?', type: QuestionType.yesNo),
       ConsultationQuestion(key: 'hewan_lain_sama', question: 'Apakah ada hewan lain di rumah yang mengalami keluhan sama?', type: QuestionType.yesNo),
     ],
-    'Darurat': [
-      ConsultationQuestion(key: 'muntah_terus_menerus', question: 'Apakah hewan muntah terus-menerus?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'muntah_lebih_3_kali', question: 'Apakah hewan muntah lebih dari 3 kali dalam 24 jam?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'muntah_darah', question: 'Apakah muntah mengandung darah?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'diare_darah', question: 'Apakah diare mengandung darah?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'feses_hitam_cair', question: 'Apakah feses berwarna hitam pekat atau sangat cair terus-menerus?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'tidak_mau_minum', question: 'Apakah hewan tidak mau minum?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'sangat_lemas', question: 'Apakah hewan tampak sangat lemas?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'perut_membesar_kembung', question: 'Apakah perut tampak membesar atau kembung?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'kesakitan_disentuh', question: 'Apakah hewan tampak kesakitan saat perut disentuh?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'telan_benda_asing', question: 'Apakah hewan diduga menelan benda asing seperti plastik, kain, tulang, benang, mainan, atau racun?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'mucous_membrane', question: 'Angkat bibir hewan. Apa warna gusinya?', type: QuestionType.radio, options: ['Merah Muda (Normal)', 'Pucat / Putih', 'Biru (Sianosis)', 'Kuning (Jaundice)']),
-      ConsultationQuestion(key: 'crt', question: 'Tekan gusi selama 2 detik. Berapa lama warnanya kembali merah muda?', type: QuestionType.radio, options: ['Kurang dari 2 detik (Normal)', 'Lebih dari 2 detik (Abnormal)']),
-    ]
   },
   'Nutrisi': {
     'Wajib': [
@@ -171,18 +144,6 @@ final Map<String, Map<String, List<ConsultationQuestion>>> serviceConfig = {
       ConsultationQuestion(key: 'preferensi_makanan', question: 'Apakah pemilik ingin makanan kering, basah, homemade, atau kombinasi?', type: QuestionType.text),
       ConsultationQuestion(key: 'batasan_budget', question: 'Apakah ada batasan budget makanan?', type: QuestionType.yesNo),
     ],
-    'Darurat': [
-      ConsultationQuestion(key: 'tidak_makan_24_jam', question: 'Apakah hewan tidak mau makan sama sekali lebih dari 24 jam?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'tidak_mau_minum', question: 'Apakah hewan tidak mau minum?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'muntah_setiap_makan', question: 'Apakah hewan muntah setiap kali makan atau minum?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'diare_berdarah_nutrisi', question: 'Apakah hewan diare berdarah?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'berat_badan_turun_drastis', question: 'Apakah berat badan turun drastis dalam waktu singkat?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'sangat_lemas_nutrisi', question: 'Apakah hewan tampak sangat lemas?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'diduga_makan_racun', question: 'Apakah hewan diduga makan makanan beracun seperti cokelat, bawang, obat manusia, racun tikus, atau bahan kimia?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'perut_membesar_kembung_nutrisi', question: 'Apakah perut hewan tampak membesar/kembung?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'hamil_tidak_makan', question: 'Apakah hewan sedang hamil/menyusui dan tidak mau makan?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'anak_tidak_menyusu', question: 'Apakah anak hewan tidak mau menyusu atau tampak lemah?', type: QuestionType.yesNo),
-    ]
   },
   'Perilaku': {
     'Wajib': [
@@ -215,18 +176,6 @@ final Map<String, Map<String, List<ConsultationQuestion>>> serviceConfig = {
       ConsultationQuestion(key: 'punya_mainan_area', question: 'Apakah hewan memiliki mainan atau area khusus?', type: QuestionType.yesNo),
       ConsultationQuestion(key: 'pelatihan_tertentu', question: 'Apakah pemilik pernah mencoba pelatihan tertentu?', type: QuestionType.yesNo),
     ],
-    'Darurat': [
-      ConsultationQuestion(key: 'berubah_tiba_tiba', question: 'Apakah perubahan perilaku terjadi tiba-tiba?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'agresif_mendadak', question: 'Apakah hewan mendadak agresif tanpa sebab jelas?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'serang_manusia_hewan', question: 'Apakah hewan menggigit atau menyerang manusia/hewan lain?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'kesakitan_disentuh_perilaku', question: 'Apakah hewan tampak kesakitan saat disentuh?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'jalan_sempoyongan', question: 'Apakah hewan berjalan sempoyongan?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'kejang_tremor', question: 'Apakah hewan kejang atau tremor?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'bingung_menabrak', question: 'Apakah hewan tampak bingung, berputar-putar, atau menabrak benda?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'baru_trauma', question: 'Apakah hewan baru saja jatuh, tertabrak, atau mengalami trauma?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'diduga_telan_racun_perilaku', question: 'Apakah hewan diduga menelan racun atau obat?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'tidak_bisa_berdiri_lumpuh', question: 'Apakah hewan tidak bisa berdiri atau tampak lumpuh?', type: QuestionType.yesNo),
-    ]
   },
   'Vaksinasi': {
     'Wajib': [
@@ -252,18 +201,6 @@ final Map<String, Map<String, List<ConsultationQuestion>>> serviceConfig = {
       ConsultationQuestion(key: 'rencana_perjalanan', question: 'Apakah ada rencana perjalanan luar kota?', type: QuestionType.yesNo),
       ConsultationQuestion(key: 'syarat_vaksin_penitipan', question: 'Apakah ada syarat vaksin dari tempat penitipan/grooming?', type: QuestionType.yesNo),
     ],
-    'Darurat': [
-      ConsultationQuestion(key: 'baru_divaksin_24_jam', question: 'Apakah hewan baru divaksin dalam 24 jam terakhir?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'bengkak_wajah_setelah_vaksin', question: 'Apakah setelah vaksin hewan mengalami bengkak pada wajah, mata, mulut, atau leher?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'sulit_bernapas_setelah_vaksin', question: 'Apakah hewan sulit bernapas setelah vaksin?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'muntah_berulang_setelah_vaksin', question: 'Apakah hewan muntah berulang setelah vaksin?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'diare_berat_setelah_vaksin', question: 'Apakah hewan diare berat setelah vaksin?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'sangat_lemas_setelah_vaksin', question: 'Apakah hewan tampak sangat lemas setelah vaksin?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'pingsan_kolaps', question: 'Apakah hewan pingsan atau kolaps?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'bentol_gatal_hebat', question: 'Apakah muncul bentol-bentol atau gatal hebat di seluruh tubuh?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'pernah_reaksi_vaksin', question: 'Apakah hewan pernah mengalami reaksi vaksin sebelumnya?', type: QuestionType.yesNo),
-      ConsultationQuestion(key: 'sedang_sakit_sebelum_vaksin', question: 'Apakah saat ini hewan sedang demam, batuk, muntah, diare, atau lemas sebelum vaksin?', type: QuestionType.yesNo),
-    ]
   },
 };
 
@@ -282,7 +219,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
 
   // State
   Map<String, Object?>? selectedPet;
-  String? selectedService;
+  String selectedService = 'Keluhan Kesehatan Umum';
   
   // Dynamic form answers
   Map<String, dynamic> formAnswers = {};
@@ -300,7 +237,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 2, vsync: this);
   }
 
   @override
@@ -314,7 +251,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
   void _next() {
     if (_currentPage == 0 && selectedPet == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Pilih hewan terlebih dahulu.')));
+          const SnackBar(content: Text('Pilih anabul terlebih dahulu.')));
       return;
     }
     if (_currentPage == 0 && selectedPet != null) {
@@ -333,13 +270,17 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
     }
 
     if (_currentPage == 1 && consultationIntent == 'Kontrol') {
-      Navigator.pushNamed(context, AppRoutes.doctorList);
+      Navigator.pushNamed(context, AppRoutes.doctorList, arguments: {
+        'pet_id': selectedPet!['id'],
+        'selected_pet': selectedPet,
+        'is_control': 1,
+        'complaint': 'Pemeriksaan Ulang / Kontrol Rutin',
+      });
       return;
     }
 
-    if (_currentPage == 3 && selectedService == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Pilih layanan terlebih dahulu.')));
+    if (_currentPage >= 4) {
+      _goToDoctorList();
       return;
     }
 
@@ -348,7 +289,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
   }
 
   void _prev() {
-    if (_currentPage == 6 && _tabController.index > 0) {
+    if (_currentPage == 3 && _tabController.index > 0) {
       _tabController.animateTo(_tabController.index - 1);
       return;
     }
@@ -358,8 +299,8 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
 
   int get _currentStep {
     if (_currentPage == 0) return 0; // Hewan
-    if (_currentPage >= 1 && _currentPage <= 5) return 1; // Layanan
-    if (_currentPage == 6) return 2; // Kuesioner
+    if (_currentPage >= 1 && _currentPage <= 2) return 1; // Tujuan & Skrining Darurat
+    if (_currentPage == 3) return 2; // Kuesioner
     return 3; // Selesai
   }
 
@@ -377,7 +318,11 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
                 _prev();
               }
             }),
-        title: Text(_getAppBarTitle()),
+        title: Text(_getAppBarTitle(),
+            style: GoogleFonts.chewy(
+                fontSize: 22,
+                letterSpacing: 0.5,
+                color: const Color(0xFF0F2646))),
         centerTitle: true,
       ),
       body: Column(
@@ -392,12 +337,8 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
                 _buildPilihHewan(), // 0
                 _buildTujuanKonsultasi(), // 1
                 _buildRedFlagCheck(), // 2
-                _buildPilihLayanan(), // 3
-                _buildDetailLayanan(), // 4
-                _buildInfoBatas(), // 5
-                _buildKuesionerMedis(), // 6
-                _buildRingkasan(), // 7
-                _buildHasilSkrining(), // 8
+                _buildKuesionerMedis(), // 3
+                _buildRingkasan(), // 4
               ],
             ),
           ),
@@ -409,19 +350,15 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
   String _getAppBarTitle() {
     switch (_currentPage) {
       case 0:
-        return 'Pilih Hewan';
+        return 'Pilih Anabul';
       case 1:
-        return 'Pilih Layanan';
+        return 'Tujuan Konsultasi';
       case 2:
-        return 'Detail Layanan';
+        return 'Pengecekan Darurat';
       case 3:
-        return 'Info Batas Telemedicine';
-      case 4:
         return 'Kuesioner Medis';
-      case 5:
+      case 4:
         return 'Ringkasan Keluhan';
-      case 6:
-        return 'Hasil Skrining';
       default:
         return 'Konsultasi';
     }
@@ -433,7 +370,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          _buildStepItem(0, 'Hewan'),
+          _buildStepItem(0, 'Anabul'),
           _buildLine(0),
           _buildStepItem(1, 'Layanan'),
           _buildLine(1),
@@ -523,11 +460,11 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Text('Anda belum memiliki data hewan.'),
+              const Text('Anda belum memiliki data anabul.'),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: () => Navigator.pushNamed(context, AppRoutes.petAdd),
-                child: const Text('Tambah Hewan'),
+                child: const Text('Tambah Anabul'),
               )
             ],
           ),
@@ -537,7 +474,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
         children: [
           const Padding(
             padding: EdgeInsets.all(24),
-            child: Text('Pilih hewan yang akan dikonsultasikan',
+            child: Text('Pilih anabul yang akan dikonsultasikan',
                 style: TextStyle(color: Color(0xFF7A93AA))),
           ),
           Expanded(
@@ -806,211 +743,10 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
     );
   }
 
-// ==== STEP 3: PILIH LAYANAN ====
-  Widget _buildPilihLayanan() {
-    final layanans = [
-      {
-        'title': 'Keluhan Kesehatan Umum',
-        'subtitle': 'Demam, batuk, diare, dll',
-        'icon': Icons.medical_services
-      },
-      {
-        'title': 'Kulit dan Bulu',
-        'subtitle': 'Gatal, rontok, jamur, alergi kulit',
-        'icon': Icons.pets
-      },
-      {
-        'title': 'Pencernaan',
-        'subtitle': 'Muntah, diare, sembelit, dll',
-        'icon': Icons.set_meal
-      },
-      {
-        'title': 'Nutrisi',
-        'subtitle': 'Pola makan, alergi makanan',
-        'icon': Icons.restaurant
-      },
-      {
-        'title': 'Perilaku',
-        'subtitle': 'Agresif, cemas, takut, dll',
-        'icon': Icons.psychology
-      },
-      {
-        'title': 'Vaksinasi',
-        'subtitle': 'Konsultasi jadwal vaksinasi',
-        'icon': Icons.vaccines
-      },
-    ];
-
-    return Column(
-      children: [
-        const Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('Pilih jenis layanan klinis',
-              style: TextStyle(color: Color(0xFF7A93AA))),
-        ),
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            itemCount: layanans.length,
-            separatorBuilder: (_, __) =>
-                const Divider(color: Color(0xFFF0F4F8), height: 1),
-            itemBuilder: (context, index) {
-              final lay = layanans[index];
-              return ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: const Color(0xFFE6F4F8),
-                  child: Icon(lay['icon'] as IconData,
-                      color: const Color(0xFF45A5C7), size: 20),
-                ),
-                title: Text(lay['title'] as String,
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(lay['subtitle'] as String,
-                    style: const TextStyle(fontSize: 12)),
-                trailing:
-                    const Icon(Icons.chevron_right, color: Color(0xFF7A93AA)),
-                onTap: () {
-                  setState(() => selectedService = lay['title'] as String);
-                  _next();
-                },
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ==== STEP 2: DETAIL LAYANAN ====
-  Widget _buildDetailLayanan() {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        children: [
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                border: Border.all(color: const Color(0xFFF0F4F8)),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  const Icon(Icons.medical_services,
-                      size: 64, color: Color(0xFF45A5C7)),
-                  const SizedBox(height: 16),
-                  Text(selectedService ?? '',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 18)),
-                  const SizedBox(height: 16),
-                  const Text(
-                      'Layanan konsultasi untuk keluhan umum seperti demam, batuk, pilek, lesu, tidak nafsu makan, dll.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Color(0xFF7A93AA))),
-                  const SizedBox(height: 24),
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('Termasuk:',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                  const SizedBox(height: 8),
-                  _buildCheckItem('Konsultasi dengan dokter hewan'),
-                  _buildCheckItem('Skrining kondisi kesehatan'),
-                  _buildCheckItem('Saran penanganan awal'),
-                  _buildCheckItem('Resep (jika diperlukan)'),
-                  _buildCheckItem('Kontrol dan monitoring'),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          _buildFooter('Pilih Layanan Ini', _next),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCheckItem(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          const Icon(Icons.check_circle, color: Color(0xFF45A5C7), size: 20),
-          const SizedBox(width: 8),
-          Text(text, style: const TextStyle(color: Color(0xFF0F2646))),
-        ],
-      ),
-    );
-  }
-
-  // ==== STEP 3: INFO BATAS ====
-  Widget _buildInfoBatas() {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        children: [
-          Expanded(
-            child: Column(
-              children: [
-                const Icon(Icons.desktop_windows,
-                    size: 100, color: Color(0xFF45A5C7)),
-                const SizedBox(height: 24),
-                const Text('Telemedicine memiliki batasan layanan.',
-                    style:
-                        TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                const SizedBox(height: 16),
-                _buildDotItem('Tidak untuk kondisi gawat darurat berat'),
-                _buildDotItem('Tidak dapat menggantikan pemeriksaan fisik'),
-                _buildDotItem('Tidak untuk tindakan medis invasif'),
-                _buildDotItem('Resep sesuai kebijakan dokter hewan'),
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                      color: const Color(0xFFE6F4F8),
-                      borderRadius: BorderRadius.circular(12)),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.info, color: Color(0xFF45A5C7)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: const Text(
-                            'Jika kondisi hewan memburuk, dokter akan menyarankan untuk pemeriksaan langsung ke klinik.',
-                            style: TextStyle(
-                                fontSize: 12, color: Color(0xFF0F2646))),
-                      )
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          _buildFooter('Saya Mengerti, Lanjutkan', _next),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDotItem(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          const Icon(Icons.circle, size: 8, color: Color(0xFF7A93AA)),
-          const SizedBox(width: 12),
-          Expanded(
-              child:
-                  Text(text, style: const TextStyle(color: Color(0xFF0F2646)))),
-        ],
-      ),
-    );
-  }
-
-  // ==== STEP 4: KUESIONER MEDIS (Wajib, Tambahan, Darurat) ====
+  // ==== STEP 4: KUESIONER MEDIS (Wajib, Tambahan) ====
   Widget _buildKuesionerMedis() {
     final serviceData = serviceConfig[selectedService] ?? {};
-    final tabs = ['Wajib', 'Tambahan', 'Darurat'];
+    final tabs = ['Wajib', 'Tambahan'];
 
     return Column(
       children: [
@@ -1040,7 +776,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
                     children: [
                       if (questions.isEmpty)
                         const Text('Belum ada daftar pertanyaan untuk bagian ini.', style: TextStyle(color: Colors.grey)),
-                      ...questions.map((q) => _buildDynamicQuestion(q, isWajib: tab == 'Wajib', isDarurat: tab == 'Darurat')),
+                      ...questions.map((q) => _buildDynamicQuestion(q, isWajib: tab == 'Wajib')),
                       if (tab == 'Tambahan') ...[
                         const SizedBox(height: 32),
                         _buildUploadFotoSection(),
@@ -1056,33 +792,41 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
           animation: _tabController,
           builder: (context, child) {
             String btnText = 'Lanjut ke Tambahan';
-            if (_tabController.index == 1) btnText = 'Lanjut ke Darurat';
-            if (_tabController.index == 2) btnText = 'Lanjut ke Ringkasan';
+            if (_tabController.index == 1) btnText = 'Lanjut ke Ringkasan';
 
             return _buildFooter(btnText, () {
               if (_tabController.index == 0) {
-                if (_formKey.currentState != null && !_formKey.currentState!.validate()) return;
+                _formKey.currentState?.validate();
                 
-                // Manual validation for all required fields (radio, yes/no)
+                // Manual validation for all required fields (text, radio, yes/no)
                 final wajibQuestions = serviceConfig[selectedService]?['Wajib'] ?? [];
+                final List<String> missingQuestions = [];
                 for (var q in wajibQuestions) {
-                  if (formAnswers[q.key] == null || formAnswers[q.key].toString().trim().isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Harap jawab pertanyaan: ${q.question}')));
-                    return;
+                  final ans = formAnswers[q.key];
+                  if (q.type == QuestionType.subYesNo) {
+                    if (ans == null ||
+                        ans is! Map ||
+                        q.options.any((opt) => !ans.containsKey(opt.toLowerCase()))) {
+                      missingQuestions.add(q.question);
+                    }
+                  } else if (ans == null ||
+                      (ans is String && ans.trim().isEmpty) ||
+                      (ans is List && ans.isEmpty)) {
+                    missingQuestions.add(q.question);
                   }
                 }
+
+                if (missingQuestions.isNotEmpty) {
+                  _showMissingQuestionsAlert(missingQuestions);
+                  return;
+                }
+
+                if (_formKey.currentState != null && !_formKey.currentState!.validate()) return;
                 
                 if (_formKey.currentState != null) _formKey.currentState!.save();
                 _tabController.animateTo(1);
-              } else if (_tabController.index == 1) {
-                _tabController.animateTo(2);
               } else {
-                if (_isEmergency()) {
-                  _showEmergencyDialog();
-                } else {
-                  _next();
-                }
+                _next();
               }
             });
           },
@@ -1091,35 +835,92 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
     );
   }
 
-  void _showEmergencyDialog() {
-    showDialog(
+  void _showMissingQuestionsAlert(List<String> missingQuestions) {
+    showDialog<void>(
       context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Row(
-          children: const [
-            Icon(Icons.warning, color: Colors.red),
-            SizedBox(width: 8),
-            Text('Kondisi Darurat', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 18)),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.warning_amber_rounded, color: Colors.red.shade700, size: 24),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                'Form Belum Lengkap',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F2646),
+                ),
+              ),
+            ),
           ],
         ),
-        content: const Text(
-            'Hewan terindikasi dalam kondisi darurat yang membutuhkan penanganan segera!\n\nSistem akan mengarahkan Anda ke daftar dokter untuk ditangani secara langsung.'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 360),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Mohon lengkapi atau jawab pertanyaan wajib berikut sebelum melanjutkan ke tahap Tambahan:',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.4),
+                ),
+                const SizedBox(height: 14),
+                ...missingQuestions.map(
+                  (q) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.error_outline_rounded, size: 16, color: Colors.red.shade600),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            q,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF0F2646),
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
         actions: [
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () {
-              Navigator.pop(context); // Close dialog
-              _goToDoctorList(); // Go to doctor list immediately
-            },
-            child: const Text('Cari Dokter', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            onPressed: () => Navigator.pop(ctx),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF45A5C7),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            ),
+            child: const Text(
+              'Mengerti, Lengkapi Form',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildDynamicQuestion(ConsultationQuestion q, {bool isWajib = false, bool isDarurat = false}) {
+  Widget _buildDynamicQuestion(ConsultationQuestion q, {bool isWajib = false}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 24),
       child: Column(
@@ -1148,8 +949,9 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
               initialValue: formAnswers[q.key] as String?,
               decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'Ketik jawaban di sini...'),
               onChanged: (val) => formAnswers[q.key] = val,
+              onSaved: (val) => formAnswers[q.key] = val,
               validator: (val) {
-                if (isWajib && (val == null || val.isEmpty)) return 'Wajib diisi';
+                if (isWajib && (val == null || val.trim().isEmpty)) return 'Wajib diisi';
                 return null;
               },
             )
@@ -1162,6 +964,180 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
                   activeColor: const Color(0xFF45A5C7),
                   onChanged: (val) => setState(() => formAnswers[q.key] = val),
                 ))
+          else if (q.type == QuestionType.checkbox)
+            Column(
+              children: q.options.map((opt) {
+                final currentList = (formAnswers[q.key] is List)
+                    ? List<String>.from(formAnswers[q.key] as List)
+                    : <String>[];
+                final isChecked = currentList.contains(opt);
+                return CheckboxListTile(
+                  title: Text(opt,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight:
+                              isChecked ? FontWeight.w600 : FontWeight.normal,
+                          color: isChecked
+                              ? const Color(0xFF0F2646)
+                              : const Color(0xFF475569))),
+                  value: isChecked,
+                  activeColor: const Color(0xFF45A5C7),
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  onChanged: (bool? val) {
+                    setState(() {
+                      if (val == true) {
+                        if (opt.toLowerCase().contains('tidak ada')) {
+                          currentList.clear();
+                          currentList.add(opt);
+                        } else {
+                          currentList.removeWhere(
+                              (e) => e.toLowerCase().contains('tidak ada'));
+                          currentList.add(opt);
+                        }
+                      } else {
+                        currentList.remove(opt);
+                      }
+                      formAnswers[q.key] = currentList;
+                      if (q.key == 'gejala_dialami') {
+                        formAnswers['mengalami_muntah'] =
+                            currentList.contains('Muntah');
+                        formAnswers['mengalami_diare'] =
+                            currentList.contains('Diare');
+                        formAnswers['batuk_bersin_sesak'] = currentList.any(
+                            (s) => s.toLowerCase().contains('batuk'));
+                        formAnswers['suhu_panas'] = currentList.any((s) =>
+                            s.toLowerCase().contains('panas') ||
+                            s.toLowerCase().contains('suhu'));
+                        formAnswers['terlihat_lemas'] = currentList.any(
+                            (s) => s.toLowerCase().contains('lemas'));
+                        formAnswers['masih_aktif'] = !currentList.any(
+                            (s) => s.toLowerCase().contains('lemas'));
+                        formAnswers['perubahan_perilaku'] =
+                            currentList.contains('Perubahan perilaku');
+                      }
+                    });
+                  },
+                );
+              }).toList(),
+            )
+          else if (q.type == QuestionType.subYesNo)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (int i = 0; i < q.options.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 12),
+                  Text(
+                    q.options[i].isNotEmpty
+                        ? '${q.options[i][0].toUpperCase()}${q.options[i].substring(1)}'
+                        : '',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF0F2646),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: RadioListTile<bool>(
+                          title: const Text('Ya',
+                              style: TextStyle(fontSize: 14)),
+                          value: true,
+                          toggleable: true,
+                          groupValue: (formAnswers[q.key] is Map)
+                              ? (formAnswers[q.key] as Map)[
+                                  q.options[i].toLowerCase()] as bool?
+                              : null,
+                          activeColor: const Color(0xFF45A5C7),
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          onChanged: (val) {
+                            setState(() {
+                              final currentMap = (formAnswers[q.key] is Map)
+                                  ? Map<String, dynamic>.from(
+                                      formAnswers[q.key] as Map)
+                                  : <String, dynamic>{};
+                              final itemKey = q.options[i].toLowerCase();
+                              if (val == null) {
+                                currentMap.remove(itemKey);
+                                if (itemKey == 'makan') {
+                                  formAnswers.remove('masih_makan');
+                                }
+                                if (itemKey == 'minum') {
+                                  formAnswers.remove('masih_minum');
+                                  formAnswers.remove('water_intake');
+                                }
+                              } else {
+                                currentMap[itemKey] = val;
+                                if (itemKey == 'makan') {
+                                  formAnswers['masih_makan'] = val;
+                                }
+                                if (itemKey == 'minum') {
+                                  formAnswers['masih_minum'] = val;
+                                  formAnswers['water_intake'] = val
+                                      ? 'Normal'
+                                      : 'Tidak Mau Minum';
+                                }
+                              }
+                              formAnswers[q.key] = currentMap;
+                            });
+                          },
+                        ),
+                      ),
+                      Expanded(
+                        child: RadioListTile<bool>(
+                          title: const Text('Tidak',
+                              style: TextStyle(fontSize: 14)),
+                          value: false,
+                          toggleable: true,
+                          groupValue: (formAnswers[q.key] is Map)
+                              ? (formAnswers[q.key] as Map)[
+                                  q.options[i].toLowerCase()] as bool?
+                              : null,
+                          activeColor: const Color(0xFF45A5C7),
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          onChanged: (val) {
+                            setState(() {
+                              final currentMap = (formAnswers[q.key] is Map)
+                                  ? Map<String, dynamic>.from(
+                                      formAnswers[q.key] as Map)
+                                  : <String, dynamic>{};
+                              final itemKey = q.options[i].toLowerCase();
+                              if (val == null) {
+                                currentMap.remove(itemKey);
+                                if (itemKey == 'makan') {
+                                  formAnswers.remove('masih_makan');
+                                }
+                                if (itemKey == 'minum') {
+                                  formAnswers.remove('masih_minum');
+                                  formAnswers.remove('water_intake');
+                                }
+                              } else {
+                                currentMap[itemKey] = val;
+                                if (itemKey == 'makan') {
+                                  formAnswers['masih_makan'] = val;
+                                }
+                                if (itemKey == 'minum') {
+                                  formAnswers['masih_minum'] = val;
+                                  formAnswers['water_intake'] = val
+                                      ? 'Normal'
+                                      : 'Tidak Mau Minum';
+                                }
+                              }
+                              formAnswers[q.key] = currentMap;
+                            });
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            )
           else if (q.type == QuestionType.yesNo)
             Row(
               children: [
@@ -1473,10 +1449,39 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
                   ),
                   const SizedBox(height: 24),
                 ],
-                _buildRingkasanRow('Layanan', selectedService ?? '-'),
-                ...formAnswers.entries.map((e) {
-                  return _buildRingkasanRow(
-                      _getQuestionLabel(e.key), e.value.toString());
+                _buildRingkasanRow('Layanan', selectedService),
+                ...formAnswers.entries
+                    .where((e) => ![
+                          'mengalami_muntah',
+                          'mengalami_diare',
+                          'batuk_bersin_sesak',
+                          'suhu_panas',
+                          'terlihat_lemas',
+                          'masih_aktif',
+                          'perubahan_perilaku',
+                          if (formAnswers.containsKey('apa_masih')) ...[
+                            'masih_makan',
+                            'masih_minum',
+                            'water_intake',
+                          ],
+                        ].contains(e.key))
+                    .map((e) {
+                  final valStr = e.value is List
+                      ? (e.value as List).join(', ')
+                      : e.value is Map
+                          ? (e.value as Map).entries.map((sub) {
+                              final subKey = sub.key.toString().isNotEmpty
+                                  ? '${sub.key[0].toUpperCase()}${sub.key.toString().substring(1)}'
+                                  : sub.key.toString();
+                              final subVal = sub.value == true
+                                  ? 'Ya'
+                                  : (sub.value == false
+                                      ? 'Tidak'
+                                      : sub.value.toString());
+                              return '$subKey: $subVal';
+                            }).join(', ')
+                          : e.value.toString();
+                  return _buildRingkasanRow(_getQuestionLabel(e.key), valStr);
                 }),
                 const SizedBox(height: 24),
                 Container(
@@ -1501,13 +1506,12 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
             ),
           ),
         ),
-        _buildFooter('Lanjut ke Skrining', _next),
+        _buildFooter('Lanjut', _goToDoctorList),
       ],
     );
   }
 
   String _getQuestionLabel(String key) {
-    if (selectedService == null) return key;
     final data = serviceConfig[selectedService] ?? {};
     for (var tab in data.values) {
       for (var q in tab) {
@@ -1520,7 +1524,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
   Widget _buildRingkasanRow(String label, String value) {
     if (value == 'true') value = 'Ya';
     if (value == 'false') value = 'Tidak';
-    if (value.isEmpty || value == 'null') value = '-';
+    if (value.isEmpty || value == 'null' || value == '[]') value = '-';
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
@@ -1540,120 +1544,8 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
     );
   }
 
-  // ==== STEP 6: HASIL SKRINING ====
-  Widget _buildHasilSkrining() {
-    bool isDarurat = _isEmergency();
-    String category = 'Ringan';
-    Color iconColor = Colors.green;
-    IconData icon = Icons.check_circle;
-    String desc =
-        'Hewanmu dalam kondisi yang aman untuk konsultasi online.\n\nSilakan lanjut memilih dokter untuk mendapatkan konsultasi.';
-
-    if (isDarurat) {
-      category = 'Darurat';
-      iconColor = Colors.red;
-      icon = Icons.warning;
-      desc =
-          'Hewanmu terindikasi dalam kondisi darurat!\nSegera lakukan tindakan dan cari pertolongan medis terdekat.';
-    }
-
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        children: [
-          Expanded(
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, size: 100, color: iconColor),
-                  const SizedBox(height: 24),
-                  Text('Kondisi $category',
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 24,
-                          color: iconColor)),
-                  const SizedBox(height: 16),
-                  Text(desc,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          color: Color(0xFF7A93AA), fontSize: 16)),
-                  if (category == 'Darurat') ...[
-                    const SizedBox(height: 32),
-                    const Text('Apa yang bisa dilakukan sekarang?',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold, color: Colors.red)),
-                    const SizedBox(height: 12),
-                    _buildEmergencyAction('Tetap tenang dan amankan hewan'),
-                    _buildEmergencyAction(
-                        'Lakukan pertolongan awal sesuai arahan'),
-                    _buildEmergencyAction(
-                        'Segera bawa ke klinik / rumah sakit hewan'),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          if (category == 'Darurat') ...[
-            ElevatedButton(
-              onPressed: () {},
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                minimumSize: const Size(double.infinity, 50),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-              ),
-              child: const Text('Cari Klinik Terdekat',
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold, color: Colors.white)),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: _goToDoctorList,
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Color(0xFF0F2646)),
-                minimumSize: const Size(double.infinity, 50),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-              ),
-              child: const Text('Hubungi Dokter',
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold, color: Color(0xFF0F2646))),
-            ),
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Kembali ke Beranda')),
-          ] else ...[
-            _buildFooter('Pilih Dokter', _goToDoctorList),
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Kembali ke Beranda')),
-          ],
-        ],
-      ),
-    );
-  }
-
   bool _isEmergency() {
-    final daruratKeys = serviceConfig[selectedService]?['Darurat']?.map((e) => e.key).toList() ?? [];
-    for (var key in daruratKeys) {
-      if (formAnswers[key] == true) return true;
-    }
     return false;
-  }
-
-  Widget _buildEmergencyAction(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          const Icon(Icons.circle, size: 8, color: Colors.red),
-          const SizedBox(width: 12),
-          Expanded(
-              child: Text(text, style: const TextStyle(color: Colors.red))),
-        ],
-      ),
-    );
   }
 
   void _goToDoctorList() {
@@ -1670,6 +1562,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
     if (category == 'Darurat') {
       Navigator.pushNamed(context, AppRoutes.emergencyVisit, arguments: {
         'pet_id': selectedPet!['id'],
+        'selected_pet': selectedPet,
         'complaint': formAnswers['keluhan_utama'] ?? selectedService,
         'complaint_data': complaintData,
         'screening_data': <String, dynamic>{'result_category': category},
@@ -1677,6 +1570,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
     } else {
       Navigator.pushNamed(context, AppRoutes.doctorList, arguments: {
         'pet_id': selectedPet!['id'],
+        'selected_pet': selectedPet,
         'complaint': formAnswers['keluhan_utama'] ?? selectedService,
         'complaint_data': complaintData,
         'screening_data': <String, dynamic>{'result_category': category},

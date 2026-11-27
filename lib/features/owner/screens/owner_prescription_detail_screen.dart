@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-import 'package:intl/intl.dart';
 
 class OwnerPrescriptionDetailScreen extends StatelessWidget {
   final Map<String, dynamic> prescription;
@@ -10,13 +9,23 @@ class OwnerPrescriptionDetailScreen extends StatelessWidget {
   const OwnerPrescriptionDetailScreen({Key? key, required this.prescription}) : super(key: key);
 
   String _formatDate(String? rawDate) {
-    if (rawDate == null || rawDate.isEmpty) return '-';
+    if (rawDate == null || rawDate.trim().isEmpty) return '-';
     try {
-      final dt = DateTime.parse(rawDate);
-      return DateFormat('dd-MM-yyyy HH:mm').format(dt);
-    } catch (e) {
-      return rawDate;
-    }
+      final dt = DateTime.tryParse(rawDate.trim());
+      if (dt != null) {
+        const months = [
+          'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+          'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+        ];
+        final day = dt.day.toString().padLeft(2, '0');
+        final month = months[dt.month - 1];
+        final year = dt.year;
+        final hour = dt.hour.toString().padLeft(2, '0');
+        final minute = dt.minute.toString().padLeft(2, '0');
+        return '$day $month $year, $hour:$minute WIB';
+      }
+    } catch (_) {}
+    return rawDate;
   }
 
   @override
@@ -73,7 +82,7 @@ class OwnerPrescriptionDetailScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  _buildInfoRow('Hewan:', prescription['pet_name'] ?? '-'),
+                  _buildInfoRow('Anabul:', prescription['pet_name'] ?? '-'),
                   const SizedBox(height: 8),
                   _buildInfoRow('Dokter:', prescription['doctor_name'] ?? '-'),
                   const SizedBox(height: 8),
@@ -151,6 +160,35 @@ class OwnerPrescriptionDetailScreen extends StatelessWidget {
   }
 
   Widget _buildMedicineItem(Map<String, dynamic> item) {
+    final name = (item['medicine_name'] ?? 'Obat').toString();
+    final form = (item['form'] ?? '').toString().trim();
+    final qty = (item['qty'] ?? '').toString().trim();
+    final dose = (item['dose'] ?? '').toString().trim();
+    final frequency = (item['frequency'] ?? '').toString().trim();
+    final duration = (item['duration'] ?? '').toString().trim();
+    final method = (item['method'] ?? '').toString().trim();
+
+    // Subtitle hanya menampilkan bentuk sediaan jika ada (misal: Tablet, Sirup)
+    String subtitle = (form.isNotEmpty && form != '-') ? form : '';
+
+    final List<MapEntry<String, String>> detailRows = [];
+    if (dose.isNotEmpty && dose != '-') {
+      detailRows.add(MapEntry('Dosis', dose));
+    }
+    // Jumlah diletakkan di bawah setelah dosis
+    if (qty.isNotEmpty && qty != '-') {
+      detailRows.add(MapEntry('Jumlah', qty));
+    }
+    if (frequency.isNotEmpty && frequency != '-') {
+      detailRows.add(MapEntry('Frekuensi', frequency));
+    }
+    if (duration.isNotEmpty && duration != '-') {
+      detailRows.add(MapEntry('Durasi', duration));
+    }
+    if (method.isNotEmpty && method != '-') {
+      detailRows.add(MapEntry('Cara Pakai', method));
+    }
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -187,30 +225,35 @@ class OwnerPrescriptionDetailScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        item['medicine_name'] ?? 'Obat',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F2646)),
+                        name,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                            color: Color(0xFF0F2646)),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${item['form'] ?? '-'} • ${item['qty'] ?? '-'}',
-                        style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-                      ),
+                      if (subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitle,
+                          style: TextStyle(
+                              color: Colors.grey.shade600, fontSize: 13),
+                        ),
+                      ],
                     ],
                   ),
                 ),
               ],
             ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12.0),
-              child: Divider(height: 1),
-            ),
-            _buildDetailRow('Dosis', item['dose']),
-            const SizedBox(height: 8),
-            _buildDetailRow('Frekuensi', item['frequency']),
-            const SizedBox(height: 8),
-            _buildDetailRow('Durasi', item['duration']),
-            const SizedBox(height: 8),
-            _buildDetailRow('Cara Pakai', item['method']),
+            if (detailRows.isNotEmpty) ...[
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12.0),
+                child: Divider(height: 1),
+              ),
+              ...detailRows.map((entry) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8.0),
+                    child: _buildDetailRow(entry.key, entry.value),
+                  )),
+            ],
           ],
         ),
       ),
@@ -313,6 +356,33 @@ class OwnerPrescriptionDetailScreen extends StatelessWidget {
                 itemCount: items.length,
                 itemBuilder: (context, index) {
                   final item = items[index];
+                  final name = (item['medicine_name'] ?? 'Obat').toString();
+                  final form = (item['form'] ?? '').toString().trim();
+                  final qty = (item['qty'] ?? '').toString().trim();
+                  final dose = (item['dose'] ?? '').toString().trim();
+                  final frequency = (item['frequency'] ?? '').toString().trim();
+                  final duration = (item['duration'] ?? '').toString().trim();
+                  final method = (item['method'] ?? '').toString().trim();
+
+                  String subtitle = (form.isNotEmpty && form != '-') ? 'Bentuk: $form' : '';
+
+                  final List<MapEntry<String, String>> detailRows = [];
+                  if (dose.isNotEmpty && dose != '-') {
+                    detailRows.add(MapEntry('Dosis', dose));
+                  }
+                  if (qty.isNotEmpty && qty != '-') {
+                    detailRows.add(MapEntry('Jumlah', qty));
+                  }
+                  if (frequency.isNotEmpty && frequency != '-') {
+                    detailRows.add(MapEntry('Frekuensi', frequency));
+                  }
+                  if (duration.isNotEmpty && duration != '-') {
+                    detailRows.add(MapEntry('Durasi', duration));
+                  }
+                  if (method.isNotEmpty && method != '-') {
+                    detailRows.add(MapEntry('Cara Pakai', method));
+                  }
+
                   return pw.Container(
                     margin: const pw.EdgeInsets.only(bottom: 12),
                     padding: const pw.EdgeInsets.all(10),
@@ -324,42 +394,27 @@ class OwnerPrescriptionDetailScreen extends StatelessWidget {
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
                         pw.Text(
-                          item['medicine_name'] ?? 'Obat', 
+                          name, 
                           style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 14)
                         ),
-                        pw.SizedBox(height: 4),
-                        pw.Text('Bentuk: ${item['form'] ?? '-'} | Qty: ${item['qty'] ?? '-'}', style: pw.TextStyle(color: PdfColors.grey700)),
-                        pw.Divider(color: PdfColors.grey200),
-                        pw.Row(
-                          children: [
-                            pw.Container(width: 70, child: pw.Text('Dosis:', style: pw.TextStyle(color: PdfColors.grey700))),
-                            pw.Expanded(child: pw.Text('${item['dose'] ?? '-'}')),
-                          ]
-                        ),
-                        pw.Row(
-                          children: [
-                            pw.Container(width: 70, child: pw.Text('Frekuensi:', style: pw.TextStyle(color: PdfColors.grey700))),
-                            pw.Expanded(child: pw.Text('${item['frequency'] ?? '-'}')),
-                          ]
-                        ),
-                        pw.Row(
-                          children: [
-                            pw.Container(width: 70, child: pw.Text('Durasi:', style: pw.TextStyle(color: PdfColors.grey700))),
-                            pw.Expanded(child: pw.Text('${item['duration'] ?? '-'}')),
-                          ]
-                        ),
-                        pw.Row(
-                          children: [
-                            pw.Container(width: 70, child: pw.Text('Cara Pakai:', style: pw.TextStyle(color: PdfColors.grey700))),
-                            pw.Expanded(child: pw.Text('${item['method'] ?? '-'}')),
-                          ]
-                        ),
+                        if (subtitle.isNotEmpty) ...[
+                          pw.SizedBox(height: 4),
+                          pw.Text(subtitle, style: pw.TextStyle(color: PdfColors.grey700, fontSize: 11)),
+                        ],
+                        if (detailRows.isNotEmpty) ...[
+                          pw.Divider(color: PdfColors.grey200),
+                          ...detailRows.map((entry) => pw.Row(
+                            children: [
+                              pw.Container(width: 80, child: pw.Text('${entry.key}:', style: pw.TextStyle(color: PdfColors.grey700))),
+                              pw.Expanded(child: pw.Text(entry.value, style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
+                            ]
+                          )),
+                        ],
                       ]
                     )
                   );
-                }
+                },
               ),
-              
             pw.SizedBox(height: 20),
             
             // Catatan

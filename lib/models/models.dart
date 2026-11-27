@@ -1,17 +1,32 @@
 class AppUser {
-  const AppUser(
-      {required this.id,
-      required this.name,
-      required this.email,
-      required this.phone,
-      required this.role,
-      this.photo = ''});
+  const AppUser({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.phone,
+    required this.role,
+    this.photo = '',
+    this.verified = 1,
+    this.nip = '',
+    this.department = '',
+    this.suratTugas = '',
+    this.bankName = '',
+    this.bankAccount = '',
+    this.bankAccountName = '',
+  });
   final int id;
   final String name;
   final String email;
   final String phone;
   final String role;
   final String photo;
+  final int verified;
+  final String nip;
+  final String department;
+  final String suratTugas;
+  final String bankName;
+  final String bankAccount;
+  final String bankAccountName;
 
   factory AppUser.fromMap(Map<String, Object?> map) => AppUser(
         id: map['id'] as int,
@@ -20,6 +35,13 @@ class AppUser {
         phone: (map['phone'] as String?) ?? '',
         role: map['role'] as String,
         photo: (map['photo'] as String?) ?? '',
+        verified: (map['verified'] as int?) ?? 1,
+        nip: (map['nip'] as String?) ?? '',
+        department: (map['department'] as String?) ?? '',
+        suratTugas: (map['surat_tugas'] as String?) ?? '',
+        bankName: (map['bank_name'] as String?) ?? '',
+        bankAccount: (map['bank_account'] as String?) ?? '',
+        bankAccountName: (map['bank_account_name'] as String?) ?? '',
       );
 }
 

@@ -3,17 +3,17 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
+
 import 'package:provider/provider.dart';
-import '../../../app/routes.dart';
+
 import '../../../app/theme.dart';
 import '../../../core/widgets/common_widgets.dart';
-import '../../../core/widgets/role_scaffolds.dart';
+
 import '../../../database/database_helper.dart';
 import '../../../providers/auth_provider.dart';
-import '../../../providers/consultation_provider.dart';
-import '../../../providers/doctor_provider.dart';
-import '../../../providers/pet_provider.dart';
+
+
+
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.consultation});
@@ -27,20 +27,60 @@ class _ChatScreenState extends State<ChatScreen> {
   final text = TextEditingController();
   Timer? _timer;
   int _tick = 0;
+  bool _isOtherPartyInChat = false;
+  int _userId = 1;
+
+  DateTime? get _endDateTime {
+    return DatabaseHelper.getConsultationEndDateTime(widget.consultation);
+  }
+
+  String get _scheduleTime {
+    return (widget.consultation['schedule_time'] ?? widget.consultation['time'])?.toString().trim() ?? '';
+  }
+
+  String get _deadlineFormatted {
+    final endDt = _endDateTime;
+    if (endDt != null) {
+      return '${endDt.hour.toString().padLeft(2, '0')}:${endDt.minute.toString().padLeft(2, '0')} WIB';
+    }
+    final st = _scheduleTime;
+    if (st.contains('-')) {
+      final end = st.split('-').last.trim();
+      return end.contains('WIB') ? end : '$end WIB';
+    }
+    return st.isNotEmpty ? st : '-';
+  }
 
   bool get _isExpired {
     final status = widget.consultation['status']?.toString().toLowerCase();
-    if (status == 'finished' || status == 'selesai') return true;
+    if (status == 'finished' || status == 'completed' || status == 'selesai' || status == 'cancelled' || status == 'refunded' || status == 'batal') return true;
+    final endDt = _endDateTime;
+    if (endDt != null) {
+      return DateTime.now().isAfter(endDt);
+    }
     if (messages.isEmpty) return false;
     final start = DateTime.tryParse(messages.first['created_at']?.toString() ?? '') ?? DateTime.now();
-    final expiry = start.add(const Duration(minutes: 10));
+    final expiry = start.add(const Duration(minutes: 20));
     return DateTime.now().isAfter(expiry);
   }
 
   String get _remainingTime {
-    if (messages.isEmpty) return '10:00';
+    final endDt = _endDateTime;
+    if (endDt != null) {
+      final diff = endDt.difference(DateTime.now());
+      if (diff.isNegative) return '00:00';
+      final m = diff.inMinutes;
+      final s = (diff.inSeconds % 60).toString().padLeft(2, '0');
+      if (m >= 60) {
+        final h = m ~/ 60;
+        final remM = (m % 60).toString().padLeft(2, '0');
+        return '$h:$remM:$s';
+      }
+      return '${m.toString().padLeft(2, '0')}:$s';
+    }
+    if (messages.isEmpty) return '20:00';
     final start = DateTime.tryParse(messages.first['created_at']?.toString() ?? '') ?? DateTime.now();
-    final expiry = start.add(const Duration(minutes: 10));
+    final expiry = start.add(const Duration(minutes: 20));
     final diff = expiry.difference(DateTime.now());
     if (diff.isNegative) return '00:00';
     final m = diff.inMinutes.toString().padLeft(2, '0');
@@ -48,9 +88,103 @@ class _ChatScreenState extends State<ChatScreen> {
     return '$m:$s';
   }
 
+  Widget _buildScheduleDeadlineBanner() {
+    final scheduleTime = _scheduleTime;
+    final deadlineFormatted = _deadlineFormatted;
+    final endDt = _endDateTime;
+    final now = DateTime.now();
+    final isExpired = _isExpired || (endDt != null && now.isAfter(endDt));
+    final remaining = _remainingTime;
+    final isWarning = !isExpired && endDt != null && endDt.difference(now).inMinutes < 5;
+
+    final bgColor = isExpired
+        ? const Color(0xFFFEE2E2)
+        : (isWarning ? const Color(0xFFFEF3C7) : const Color(0xFFEBF5FF));
+    final borderColor = isExpired
+        ? const Color(0xFFFCA5A5)
+        : (isWarning ? const Color(0xFFFCD34D) : const Color(0xFFBFDBFE));
+    final textColor = isExpired
+        ? const Color(0xFFB91C1C)
+        : (isWarning ? const Color(0xFFB45309) : const Color(0xFF1D4ED8));
+    final icon = isExpired
+        ? Icons.timer_off_outlined
+        : (isWarning
+            ? Icons.hourglass_bottom_rounded
+            : Icons.access_time_filled_rounded);
+
+    final badgeColor = isExpired
+        ? const Color(0xFFDC2626)
+        : (isWarning ? const Color(0xFFD97706) : const Color(0xFF2563EB));
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: bgColor,
+        border: Border(bottom: BorderSide(color: borderColor, width: 1)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: textColor),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Batas Waktu: $deadlineFormatted',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: badgeColor,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        isExpired ? 'Waktu Habis' : 'Sisa: $remaining',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (scheduleTime.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Jadwal Konsultasi: ${scheduleTime.contains('WIB') ? scheduleTime : '$scheduleTime WIB'}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: textColor.withOpacity(0.85),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _userId = context.read<AuthProvider>().user?.id ?? 1;
+    final cid = widget.consultation['id'] as int? ?? widget.consultation['consultation_id'] as int? ?? 0;
+    DatabaseHelper.instance.updateChatPresence(cid, _userId, true);
     load();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       _tick++;
@@ -64,19 +198,22 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    final cid = widget.consultation['id'] as int? ?? widget.consultation['consultation_id'] as int? ?? 0;
+    DatabaseHelper.instance.updateChatPresence(cid, _userId, false);
     text.dispose();
     super.dispose();
   }
 
   Future<void> load() async {
     final cid = widget.consultation['id'] as int? ?? widget.consultation['consultation_id'] as int? ?? 0;
+    await DatabaseHelper.instance.updateChatPresence(cid, _userId, true);
     final newMessages = await DatabaseHelper.instance.getMessages(cid);
+    final otherInChat = !_isExpired && await DatabaseHelper.instance.isOtherPartyInChat(cid, _userId);
     if (mounted) {
-      if (messages.length != newMessages.length) {
-        setState(() {
-          messages = newMessages;
-        });
-      }
+      setState(() {
+        messages = newMessages;
+        _isOtherPartyInChat = otherInChat;
+      });
     }
   }
 
@@ -91,15 +228,48 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> sendImage(ImageSource source) async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(source: source, imageQuality: 50);
-    if (pickedFile != null) {
-      final bytes = await pickedFile.readAsBytes();
-      final base64String = base64Encode(bytes);
+    try {
+      final picker = ImagePicker();
+      XFile? pickedFile;
+      try {
+        pickedFile = await picker.pickImage(source: source, imageQuality: 50);
+      } catch (e) {
+        if (source == ImageSource.camera) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                    'Kamera tidak didukung langsung di Windows. Membuka pemilihan galeri/file...'),
+                duration: Duration(seconds: 2),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+          pickedFile = await picker.pickImage(
+              source: ImageSource.gallery, imageQuality: 50);
+        } else {
+          rethrow;
+        }
+      }
 
-      await DatabaseHelper.instance.addMessage(widget.consultation['id'] as int,
-          context.read<AuthProvider>().user!.id, '[IMAGE]$base64String');
-      await load();
+      if (pickedFile != null) {
+        final bytes = await pickedFile.readAsBytes();
+        final base64String = base64Encode(bytes);
+
+        await DatabaseHelper.instance.addMessage(widget.consultation['id'] as int,
+            context.read<AuthProvider>().user!.id, '[IMAGE]$base64String');
+        await load();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal memilih gambar: $e'),
+            backgroundColor: Colors.red,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     }
   }
 
@@ -139,6 +309,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ]
         ),
         body: Column(children: [
+          _buildScheduleDeadlineBanner(),
           Expanded(
               child: messages.isEmpty
                   ? const EmptyState(
@@ -147,9 +318,9 @@ class _ChatScreenState extends State<ChatScreen> {
                       icon: Icons.forum_outlined)
                   : ListView.builder(
                       padding: const EdgeInsets.all(16),
-                      itemCount: messages.length + ((messages.isNotEmpty && messages.last['sender_id'] == me && widget.consultation['status'] != 'finished' && widget.consultation['status'] != 'selesai') ? 1 : 0),
+                      itemCount: messages.length + ((!_isExpired && _isOtherPartyInChat && messages.isNotEmpty && messages.last['sender_id'] == me) ? 1 : 0),
                       itemBuilder: (_, i) {
-                        final showWaiting = messages.isNotEmpty && messages.last['sender_id'] == me && widget.consultation['status'] != 'finished' && widget.consultation['status'] != 'selesai';
+                        final showWaiting = !_isExpired && _isOtherPartyInChat && messages.isNotEmpty && messages.last['sender_id'] == me;
                         if (showWaiting && i == messages.length) {
                           return const WaitingIndicator();
                         }

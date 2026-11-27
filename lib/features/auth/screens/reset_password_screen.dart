@@ -1,11 +1,5 @@
-import '../auth_utils.dart';
-import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../../../app/routes.dart';
-import '../../../app/theme.dart';
-import '../../../core/widgets/common_widgets.dart';
-import '../../../providers/auth_provider.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
   const ResetPasswordScreen({super.key});
@@ -57,7 +51,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             const SizedBox(height: 32),
             const Text('Kata sandi baru',
                 style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF0F2646))),
             const SizedBox(height: 8),
@@ -91,7 +85,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
             const SizedBox(height: 20),
             const Text('Konfirmasi kata sandi',
                 style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF0F2646))),
             const SizedBox(height: 8),
@@ -165,7 +159,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                   SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Hindari memakai nama hewan, tanggal lahir, atau kata sandi yang mudah ditebak.',
+                      'Hindari memakai nama anabul, tanggal lahir, atau kata sandi yang mudah ditebak.',
                       style: TextStyle(
                           color: Color(0xFF0F2646), fontSize: 12, height: 1.5),
                     ),

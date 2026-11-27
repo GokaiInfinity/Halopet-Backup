@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../app/routes.dart';
 import '../../providers/consultation_provider.dart';
+import '../../database/database_helper.dart';
 
 class DoctorConsultationResultFormScreen extends StatefulWidget {
   final Map<String, dynamic> args; // Needs consultation ID
@@ -19,14 +21,10 @@ class _DoctorConsultationResultFormScreenState
   final _adviceController = TextEditingController();
   final _warningController = TextEditingController();
   final _prescriptionNotesController = TextEditingController();
-  final _temperatureController = TextEditingController();
-  final _heartRateController = TextEditingController();
-  final _respiratoryRateController = TextEditingController();
-  final _weightController = TextEditingController();
   String? _controlDecision;
   bool _isControl = false;
 
-  List<Map<String, TextEditingController>> _medicines = [];
+  final List<Map<String, TextEditingController>> _medicines = [];
   bool _isLoading = false;
 
   @override
@@ -34,13 +32,99 @@ class _DoctorConsultationResultFormScreenState
     super.initState();
     _isControl = widget.args['is_control'] == 1;
     _addMedicine(); // Start with one empty medicine row
+    _loadExistingData();
+  }
+
+  Future<void> _loadExistingData() async {
+    try {
+      final cid = (widget.args['id'] ?? widget.args['consultation_id']) as int?;
+      if (cid == null) return;
+      final provider = context.read<ConsultationProvider>();
+      final result = await provider.getConsultationResult(cid);
+      final prescription = await DatabaseHelper.instance.getPrescription(cid);
+
+      if (!mounted) return;
+
+      if (result != null) {
+        setState(() {
+          if (result['diagnosis'] != null && result['diagnosis'].toString().isNotEmpty) {
+            _diagnosisController.text = result['diagnosis'].toString();
+          }
+          if (result['advice'] != null && result['advice'].toString().isNotEmpty) {
+            _adviceController.text = result['advice'].toString();
+          }
+          if (result['warning_signs'] != null && result['warning_signs'].toString().isNotEmpty) {
+            _warningController.text = result['warning_signs'].toString();
+          }
+          if (result['control_decision'] != null &&
+              result['control_decision'].toString().isNotEmpty) {
+            _controlDecision = result['control_decision'].toString();
+            _isControl = true;
+          }
+        });
+      }
+
+      if (prescription != null) {
+        final notes = prescription['notes']?.toString() ?? '';
+        final items = (prescription['items'] as List<dynamic>?) ?? [];
+        if (mounted) {
+          setState(() {
+            if (notes.isNotEmpty) {
+              _prescriptionNotesController.text = notes;
+            }
+            if (items.isNotEmpty) {
+              for (var med in _medicines) {
+                med['name']?.dispose();
+                med['form']?.dispose();
+                med['dose']?.dispose();
+                med['method']?.dispose();
+                med['duration']?.dispose();
+                med['qty']?.dispose();
+              }
+              _medicines.clear();
+
+              for (var it in items) {
+                _medicines.add({
+                  'name': TextEditingController(text: it['medicine_name']?.toString() ?? ''),
+                  'form': TextEditingController(text: it['form']?.toString() ?? ''),
+                  'dose': TextEditingController(text: it['dose']?.toString() ?? ''),
+                  'method': TextEditingController(text: it['method']?.toString() ?? ''),
+                  'duration': TextEditingController(text: it['duration']?.toString() ?? ''),
+                  'qty': TextEditingController(text: it['qty']?.toString() ?? ''),
+                });
+              }
+            }
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _diagnosisController.dispose();
+    _adviceController.dispose();
+    _warningController.dispose();
+    _prescriptionNotesController.dispose();
+    for (var med in _medicines) {
+      med['name']?.dispose();
+      med['form']?.dispose();
+      med['dose']?.dispose();
+      med['method']?.dispose();
+      med['duration']?.dispose();
+      med['qty']?.dispose();
+    }
+    super.dispose();
   }
 
   void _addMedicine() {
     setState(() {
       _medicines.add({
         'name': TextEditingController(),
+        'form': TextEditingController(),
         'dose': TextEditingController(),
+        'method': TextEditingController(),
+        'duration': TextEditingController(),
         'qty': TextEditingController(),
       });
     });
@@ -60,10 +144,10 @@ class _DoctorConsultationResultFormScreenState
         'advice': _adviceController.text.trim(),
         'warning_signs': _warningController.text.trim(),
         'control_decision': _controlDecision ?? '',
-        'temperature': double.tryParse(_temperatureController.text) ?? 0.0,
-        'heart_rate': int.tryParse(_heartRateController.text) ?? 0,
-        'respiratory_rate': int.tryParse(_respiratoryRateController.text) ?? 0,
-        'weight_at_visit': double.tryParse(_weightController.text) ?? 0.0,
+        'temperature': 0.0,
+        'heart_rate': 0,
+        'respiratory_rate': 0,
+        'weight_at_visit': 0.0,
       });
 
       // Save prescription if filled
@@ -72,7 +156,10 @@ class _DoctorConsultationResultFormScreenState
         if (med['name']!.text.trim().isNotEmpty) {
           medItems.add({
             'medicine_name': med['name']!.text.trim(),
+            'form': med['form']?.text.trim() ?? '',
             'dose': med['dose']!.text.trim(),
+            'method': med['method']?.text.trim() ?? '',
+            'duration': med['duration']?.text.trim() ?? '',
             'qty': med['qty']!.text.trim(),
           });
         }
@@ -95,9 +182,10 @@ class _DoctorConsultationResultFormScreenState
             context, AppRoutes.doctorHome, (route) => false);
       }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Error: $e')));
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -121,35 +209,12 @@ class _DoctorConsultationResultFormScreenState
               child: ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
-                  _buildSectionTitle('Pemeriksaan Fisik & Tanda Vital'),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildTextField('Suhu Tubuh (°C)', _temperatureController, keyboardType: TextInputType.number),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: _buildTextField('Berat Badan (kg)', _weightController, keyboardType: TextInputType.number),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildTextField('Detak Jantung (bpm)', _heartRateController, keyboardType: TextInputType.number),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: _buildTextField('Pernapasan (rpm)', _respiratoryRateController, keyboardType: TextInputType.number),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
                   _buildSectionTitle('Diagnosis & Saran'),
                   CheckboxListTile(
-                    title: const Text('Tandai sebagai Konsultasi Kontrol', style: TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: const Text('Pilih jika ini adalah kunjungan lanjutan dari perawatan sebelumnya.'),
+                    title: const Text('Tandai sebagai Konsultasi Kontrol',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: const Text(
+                        'Pilih jika ini adalah kunjungan lanjutan dari perawatan sebelumnya.'),
                     value: _isControl,
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
@@ -229,8 +294,32 @@ class _DoctorConsultationResultFormScreenState
                                 )
                             ],
                           ),
-                          _buildTextField('Nama Obat', med['name']!,
-                              required: false),
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: _buildTextField('Nama Obat', med['name']!,
+                                    required: false,
+                                    validator: (v) {
+                                      final val = v?.trim() ?? '';
+                                      final hasDetails =
+                                          med['dose']!.text.trim().isNotEmpty ||
+                                              med['qty']!.text.trim().isNotEmpty;
+                                      if (hasDetails && val.isEmpty) {
+                                        return 'Nama obat wajib diisi';
+                                      }
+                                      return null;
+                                    }),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                flex: 2,
+                                child: _buildTextField(
+                                    'Bentuk (cth: Tablet)', med['form']!,
+                                    required: false),
+                              ),
+                            ],
+                          ),
                           const SizedBox(height: 12),
                           Row(
                             children: [
@@ -238,11 +327,57 @@ class _DoctorConsultationResultFormScreenState
                                   flex: 2,
                                   child: _buildTextField(
                                       'Dosis (cth: 2x1)', med['dose']!,
-                                      required: false)),
+                                      required: false,
+                                      validator: (v) {
+                                        final val = v?.trim() ?? '';
+                                        final hasName =
+                                            med['name']!.text.trim().isNotEmpty;
+                                        if (hasName && val.isEmpty) {
+                                          return 'Dosis wajib diisi';
+                                        }
+                                        return null;
+                                      })),
                               const SizedBox(width: 12),
                               Expanded(
                                   child: _buildTextField('Jml', med['qty']!,
-                                      required: false)),
+                                      required: false,
+                                      keyboardType: TextInputType.number,
+                                      inputFormatters: [
+                                        FilteringTextInputFormatter.digitsOnly
+                                      ],
+                                      validator: (v) {
+                                        final val = v?.trim() ?? '';
+                                        final hasName =
+                                            med['name']!.text.trim().isNotEmpty;
+                                        if (hasName && val.isEmpty) {
+                                          return 'Wajib diisi';
+                                        }
+                                        if (val.isNotEmpty) {
+                                          final n = int.tryParse(val);
+                                          if (n == null || n <= 0) {
+                                            return 'Harus angka > 0';
+                                          }
+                                        }
+                                        return null;
+                                      })),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _buildTextField(
+                                    'Cara Pakai (cth: Sesudah makan)',
+                                    med['method']!,
+                                    required: false),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _buildTextField(
+                                    'Durasi (cth: 3 hari)',
+                                    med['duration']!,
+                                    required: false),
+                              ),
                             ],
                           )
                         ],
@@ -290,19 +425,25 @@ class _DoctorConsultationResultFormScreenState
   }
 
   Widget _buildTextField(String label, TextEditingController controller,
-      {bool required = true, int maxLines = 1, TextInputType? keyboardType}) {
+      {bool required = true,
+      int maxLines = 1,
+      TextInputType? keyboardType,
+      List<TextInputFormatter>? inputFormatters,
+      String? Function(String?)? validator}) {
     return TextFormField(
       controller: controller,
       maxLines: maxLines,
       keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
       decoration: InputDecoration(
         labelText: label,
         alignLabelWithHint: true,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
       ),
-      validator: required
-          ? (v) => v == null || v.isEmpty ? 'Wajib diisi' : null
-          : null,
+      validator: validator ??
+          (required
+              ? (v) => v == null || v.trim().isEmpty ? 'Wajib diisi' : null
+              : null),
     );
   }
 }

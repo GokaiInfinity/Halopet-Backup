@@ -7,16 +7,21 @@ class DoctorProvider extends ChangeNotifier {
   bool loading = false;
   String? error;
 
-  Future<void> load() async {
-    loading = true;
-    error = null;
-    notifyListeners();
+  Future<void> load({bool forceRefresh = false}) async {
+    if (doctors.isEmpty || forceRefresh) {
+      loading = true;
+      error = null;
+      notifyListeners();
+    }
     try {
-      doctors = await DatabaseHelper.instance.getDoctors();
+      final data = await DatabaseHelper.instance.getDoctors();
+      doctors = data;
+      error = null;
     } catch (e) {
       error = '$e';
+    } finally {
+      loading = false;
+      notifyListeners();
     }
-    loading = false;
-    notifyListeners();
   }
 }

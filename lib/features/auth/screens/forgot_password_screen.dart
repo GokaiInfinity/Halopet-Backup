@@ -1,11 +1,5 @@
-import '../auth_utils.dart';
-import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../../../app/routes.dart';
-import '../../../app/theme.dart';
-import '../../../core/widgets/common_widgets.dart';
-import '../../../providers/auth_provider.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -67,7 +61,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               children: [
                 const Text('Email atau nomor telepon',
                     style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
                         color: Color(0xFF0F2646))),
                 const SizedBox(height: 8),

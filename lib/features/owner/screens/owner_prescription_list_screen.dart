@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:halopet_mobile/providers/auth_provider.dart';
 import 'package:halopet_mobile/database/database_helper.dart';
@@ -81,6 +82,26 @@ class _OwnerPrescriptionListScreenState
     );
   }
 
+  String _formatDate(String? rawDate) {
+    if (rawDate == null || rawDate.trim().isEmpty) return '-';
+    try {
+      final dt = DateTime.tryParse(rawDate.trim());
+      if (dt != null) {
+        const months = [
+          'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+          'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+        ];
+        final day = dt.day.toString().padLeft(2, '0');
+        final month = months[dt.month - 1];
+        final year = dt.year;
+        final hour = dt.hour.toString().padLeft(2, '0');
+        final minute = dt.minute.toString().padLeft(2, '0');
+        return '$day $month $year, $hour:$minute WIB';
+      }
+    } catch (_) {}
+    return rawDate.contains('T') ? rawDate.split('T')[0] : rawDate;
+  }
+
   Widget _buildPrescriptionCard(Map<String, dynamic> p) {
     final itemsCount = (p['items'] as List?)?.length ?? 0;
     
@@ -106,33 +127,41 @@ class _OwnerPrescriptionListScreenState
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Colors.blue.withOpacity(0.1),
-                          shape: BoxShape.circle,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.blue.withOpacity(0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.medical_information, color: Colors.blue, size: 20),
                         ),
-                        child: const Icon(Icons.medical_information, color: Colors.blue, size: 20),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            p['pet_name'] ?? 'Hewan',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F2646)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                p['pet_name'] ?? 'Anabul',
+                                style: GoogleFonts.chewy(
+                                    fontSize: 18,
+                                    color: const Color(0xFF0F2646),
+                                    letterSpacing: 0.5),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _formatDate(p['prescription_date']?.toString()),
+                                style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            p['prescription_date']?.toString().split(' ')[0] ?? '',
-                            style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   const Icon(Icons.chevron_right, color: Colors.grey),
                 ],
               ),

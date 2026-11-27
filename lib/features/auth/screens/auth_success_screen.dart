@@ -74,7 +74,7 @@ class AuthSuccessScreen extends StatelessWidget {
                         Text('Langkah berikutnya',
                             style: TextStyle(
                                 color: Color(0xFF7A93AA), fontSize: 12)),
-                        Text('Tambah profil hewanmu',
+                        Text('Tambah profil anabulmu',
                             style: TextStyle(
                                 color: Color(0xFF0F2646),
                                 fontSize: 14,

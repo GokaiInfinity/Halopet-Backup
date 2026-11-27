@@ -1,18 +1,8 @@
-import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../app/routes.dart';
-import '../../../app/theme.dart';
-import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/role_scaffolds.dart';
-import '../../../database/database_helper.dart';
 import '../../../providers/auth_provider.dart';
-import '../../../providers/consultation_provider.dart';
-import '../../../providers/doctor_provider.dart';
-import '../../../providers/pet_provider.dart';
 
 class OwnerProfileScreen extends StatelessWidget {
   const OwnerProfileScreen({super.key});
@@ -24,7 +14,7 @@ class OwnerProfileScreen extends StatelessWidget {
     }
     return OwnerScaffold(
       title: 'Pengaturan',
-      index: 4,
+      index: 3,
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
@@ -33,16 +23,25 @@ class OwnerProfileScreen extends StatelessWidget {
                   fontWeight: FontWeight.bold, color: Color(0xFF7A93AA))),
           const SizedBox(height: 8),
           _buildSettingsItem(
-              Icons.person_outline, 'Profil Pemilik', 'Ubah informasi profil',
+              Icons.person_outline, 'Profil Pemilik', 'Lihat & kelola profil akun',
               onTap: () =>
-                  Navigator.pushNamed(context, AppRoutes.editProfile)),
+                  Navigator.pushNamed(context, AppRoutes.ownerProfileDetail)),
+          const SizedBox(height: 8),
+          _buildSettingsItem(
+              Icons.history_edu_outlined,
+              'Log Riwayat Perubahan Data',
+              'Lihat semua riwayat perubahan data yang Anda lakukan',
+              onTap: () =>
+                  Navigator.pushNamed(context, AppRoutes.userActivityLog)),
           const SizedBox(height: 24),
           const Text('Keamanan',
               style: TextStyle(
                   fontWeight: FontWeight.bold, color: Color(0xFF7A93AA))),
           const SizedBox(height: 8),
           _buildSettingsItem(Icons.lock_outline, 'Ubah Kata Sandi',
-              'Perbarui kata sandi akun Anda'),
+              'Perbarui kata sandi akun Anda',
+              onTap: () =>
+                  Navigator.pushNamed(context, AppRoutes.changePassword)),
           const SizedBox(height: 24),
           const Text('Notifikasi',
               style: TextStyle(
@@ -57,13 +56,6 @@ class OwnerProfileScreen extends StatelessWidget {
                   fontWeight: FontWeight.bold, color: Color(0xFF7A93AA))),
           const SizedBox(height: 8),
           _buildSettingsItemTextTrailing('Bahasa', 'Indonesia >'),
-          const SizedBox(height: 16),
-          _buildSettingsItem(Icons.help_outline, 'Bantuan & Pengaduan',
-              'Buat tiket pengaduan atau hubungi kami',
-              onTap: () =>
-                  Navigator.pushNamed(context, AppRoutes.helpCenter)),
-          const SizedBox(height: 16),
-          _buildSettingsItemOnlyText('Tentang HaloPet'),
           const SizedBox(height: 32),
           SizedBox(
             width: double.infinity,
@@ -111,35 +103,6 @@ class OwnerProfileScreen extends StatelessWidget {
                   fontWeight: FontWeight.bold, color: Color(0xFF0F2646))),
           Text(trailingText, style: const TextStyle(color: Color(0xFF7A93AA))),
         ],
-      ),
-    );
-  }
-
-  Widget _buildSettingsItemOnlyText(String title, {VoidCallback? onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                if (title.contains('Bantuan'))
-                  const Icon(Icons.help_outline,
-                      color: Color(0xFF0F2646), size: 20),
-                if (title.contains('Tentang'))
-                  const Icon(Icons.info_outline,
-                      color: Color(0xFF0F2646), size: 20),
-                const SizedBox(width: 12),
-                Text(title,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, color: Color(0xFF0F2646))),
-              ],
-            ),
-            const Icon(Icons.chevron_right, color: Color(0xFF7A93AA)),
-          ],
-        ),
       ),
     );
   }

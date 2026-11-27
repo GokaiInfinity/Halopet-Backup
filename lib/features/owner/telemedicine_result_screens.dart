@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../database/database_helper.dart';
 import 'package:provider/provider.dart';
-import '../../app/theme.dart';
 import '../../app/routes.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/consultation_provider.dart';
 import '../../utils/pdf_prescription_generator.dart';
+import '../../services/midtrans_service.dart';
 
 // ==== MOCKUP 34: HASIL KONSULTASI ====
 class ConsultationResultScreen extends StatefulWidget {
@@ -325,7 +327,9 @@ class _ConsultationResultScreenState extends State<ConsultationResultScreen> {
                         'name': doctorName,
                         'specialist': doctorSpec,
                         'parent_consultation_id': cid,
-                        'is_control': 1
+                        'is_control': 1,
+                        'pet_id': args['pet_id'] ?? data?['pet_id'],
+                        'pet_name': args['pet_name'] ?? data?['pet_name'],
                       };
                       Navigator.pushNamed(context, AppRoutes.booking,
                           arguments: doc);
@@ -501,53 +505,27 @@ class ElectronicPrescriptionScreen extends StatelessWidget {
                 if (rx != null && (rx['items'] as List).isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Column(
-                      children: [
-                        ElevatedButton(
-                          onPressed: () => Navigator.pushNamed(
-                              context, AppRoutes.pharmacySelection,
-                              arguments: args),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF45A5C7),
-                            minimumSize: const Size(double.infinity, 50),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                          ),
-                          child: const Text('Beli Obat ke Apotek',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white)),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () async {
-                                  await PdfPrescriptionGenerator.generateAndSharePrescription(
-                                    consultationId: cid,
-                                    doctorName: doctorName,
-                                    petName: petName,
-                                    items: rx['items'] as List,
-                                    notes: rx['notes'] as String?,
-                                  );
-                                },
-                                style: OutlinedButton.styleFrom(
-                                  side: const BorderSide(
-                                      color: Color(0xFF0F2646)),
-                                  minimumSize: const Size(double.infinity, 50),
-                                  shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12)),
-                                ),
-                                child: const Text('Unduh / Bagikan PDF',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFF0F2646))),
-                              ),
-                            ),
-                          ],
-                        )
-                      ],
+                    child: OutlinedButton(
+                      onPressed: () async {
+                        await PdfPrescriptionGenerator.generateAndSharePrescription(
+                          consultationId: cid,
+                          doctorName: doctorName,
+                          petName: petName,
+                          items: rx['items'] as List,
+                          notes: rx['notes'] as String?,
+                        );
+                      },
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(
+                            color: Color(0xFF0F2646)),
+                        minimumSize: const Size(double.infinity, 50),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Unduh / Bagikan PDF',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0F2646))),
                     ),
                   )
               ],
@@ -922,15 +900,46 @@ class _MedicinePaymentScreenState extends State<MedicinePaymentScreen> {
             }).toList(),
             const Spacer(),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 showDialog(
                   context: context,
                   barrierDismissible: false,
                   builder: (context) => const Center(child: CircularProgressIndicator()),
                 );
-                Future.delayed(const Duration(seconds: 2), () async {
-                  Navigator.pop(context); // close dialog
+                bool isDialogShowing = true;
+                
+                try {
                   final cid = widget.args['id'] as int? ?? 0;
+                  final user = context.read<AuthProvider>().user;
+                  
+                  final data = await MidtransService.createTransaction(
+                    orderId: 'MED-$cid-${DateTime.now().millisecondsSinceEpoch}',
+                    grossAmount: total,
+                    customerName: user?.name ?? 'Pengguna Halopet',
+                    customerEmail: user?.email ?? 'user@halopet.id',
+                    itemDetails: [
+                      {
+                        'id': 'MEDICINE_ORDER',
+                        'price': total,
+                        'quantity': 1,
+                        'name': 'Penebusan Obat Resep',
+                      }
+                    ],
+                  );
+
+                  if (context.mounted && isDialogShowing) {
+                    Navigator.pop(context);
+                    isDialogShowing = false;
+                  }
+
+                  if (data['status'] == 'success') {
+                    final redirectUrl = data['redirect_url'];
+                    final uri = Uri.parse(redirectUrl);
+                    if (await canLaunchUrl(uri)) {
+                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    }
+                  }
+
                   final order = await DatabaseHelper.instance.getMedicineOrder(cid);
                   if (order != null) {
                     await DatabaseHelper.instance.updateMedicineOrderStatus(order['id'] as int, 'processing');
@@ -939,14 +948,28 @@ class _MedicinePaymentScreenState extends State<MedicinePaymentScreen> {
                   if (context.mounted) {
                     Navigator.pushReplacementNamed(context, AppRoutes.medicineTracker, arguments: widget.args);
                   }
-                });
+                } catch (e) {
+                  if (context.mounted && isDialogShowing) {
+                    Navigator.pop(context);
+                    isDialogShowing = false;
+                  }
+                  // Fallback: update status and proceed
+                  final cid = widget.args['id'] as int? ?? 0;
+                  final order = await DatabaseHelper.instance.getMedicineOrder(cid);
+                  if (order != null) {
+                    await DatabaseHelper.instance.updateMedicineOrderStatus(order['id'] as int, 'processing');
+                  }
+                  if (context.mounted) {
+                    Navigator.pushReplacementNamed(context, AppRoutes.medicineTracker, arguments: widget.args);
+                  }
+                }
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF45A5C7),
                 minimumSize: const Size(double.infinity, 50),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              child: const Text('Bayar Sekarang', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+              child: const Text('Bayar Sekarang', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
             ),
           ],
         ),

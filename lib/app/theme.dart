@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class AppColors {
   static const primary = Color(0xFF2F80ED);
@@ -21,22 +22,35 @@ class AppTheme {
       surface: Colors.white,
       error: AppColors.danger,
     );
+    final baseTextTheme = ThemeData.light().textTheme;
+    final chewyTextTheme = GoogleFonts.chewyTextTheme(baseTextTheme);
+
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: AppColors.background,
-      fontFamily: 'Roboto',
-      appBarTheme: const AppBarTheme(
+      fontFamily: GoogleFonts.chewy().fontFamily,
+      textTheme: chewyTextTheme,
+      primaryTextTheme: chewyTextTheme,
+      appBarTheme: AppBarTheme(
         centerTitle: false,
         backgroundColor: Colors.transparent,
         foregroundColor: AppColors.text,
         elevation: 0,
+        titleTextStyle: GoogleFonts.chewy(
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+          color: AppColors.text,
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        labelStyle: GoogleFonts.chewy(fontSize: 16, color: const Color(0xFF0F2646)),
+        floatingLabelStyle: GoogleFonts.chewy(fontSize: 16, color: const Color(0xFF0F2646)),
+        hintStyle: GoogleFonts.chewy(fontSize: 14, color: AppColors.muted),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: Color(0xFFE5EAF2)),
@@ -53,13 +67,45 @@ class AppTheme {
           foregroundColor: Colors.white,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          textStyle: GoogleFonts.chewy(fontSize: 16, fontWeight: FontWeight.w700),
         ),
       ),
-      navigationBarTheme: const NavigationBarThemeData(
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          textStyle: GoogleFonts.chewy(fontSize: 14),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          textStyle: GoogleFonts.chewy(fontSize: 14),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
         height: 70,
         backgroundColor: Colors.white,
-        indicatorColor: Color(0xFFDCEBFF),
+        indicatorColor: const Color(0xFFDCEBFF),
+        labelTextStyle: WidgetStateProperty.all(
+          GoogleFonts.chewy(fontSize: 12),
+        ),
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        selectedLabelStyle: GoogleFonts.chewy(fontSize: 12),
+        unselectedLabelStyle: GoogleFonts.chewy(fontSize: 12),
+      ),
+      tabBarTheme: TabBarTheme(
+        labelStyle: GoogleFonts.chewy(fontSize: 14, fontWeight: FontWeight.bold),
+        unselectedLabelStyle: GoogleFonts.chewy(fontSize: 14),
+      ),
+      dialogTheme: DialogTheme(
+        titleTextStyle: GoogleFonts.chewy(fontSize: 18, color: AppColors.text, fontWeight: FontWeight.bold),
+        contentTextStyle: GoogleFonts.chewy(fontSize: 14, color: AppColors.text),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        contentTextStyle: GoogleFonts.chewy(fontSize: 14, color: Colors.white),
+      ),
+      listTileTheme: ListTileThemeData(
+        titleTextStyle: GoogleFonts.chewy(fontSize: 16, color: AppColors.text, fontWeight: FontWeight.bold),
+        subtitleTextStyle: GoogleFonts.chewy(fontSize: 13, color: AppColors.muted),
       ),
     );
   }

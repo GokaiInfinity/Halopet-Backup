@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../../providers/auth_provider.dart';
-import '../../../core/widgets/common_widgets.dart';
 import '../../../services/supabase_storage_service.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -17,6 +16,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _nameController;
   late TextEditingController _phoneController;
+  late TextEditingController _bankNameController;
+  late TextEditingController _bankAccountController;
+  late TextEditingController _bankAccountNameController;
   String _photoPath = '';
   bool _isLoading = false;
 
@@ -26,6 +28,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final user = context.read<AuthProvider>().user;
     _nameController = TextEditingController(text: user?.name ?? '');
     _phoneController = TextEditingController(text: user?.phone ?? '');
+    _bankNameController = TextEditingController(text: user?.bankName ?? '');
+    _bankAccountController = TextEditingController(text: user?.bankAccount ?? '');
+    _bankAccountNameController = TextEditingController(text: user?.bankAccountName ?? '');
     _photoPath = user?.photo ?? '';
   }
 
@@ -33,6 +38,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
+    _bankNameController.dispose();
+    _bankAccountController.dispose();
+    _bankAccountNameController.dispose();
     super.dispose();
   }
 
@@ -109,6 +117,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       _nameController.text.trim(),
       _phoneController.text.trim(),
       finalPhoto,
+      bankName: _bankNameController.text.trim(),
+      bankAccount: _bankAccountController.text.trim(),
+      bankAccountName: _bankAccountNameController.text.trim(),
     );
     
     setState(() => _isLoading = false);
@@ -186,7 +197,107 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               const SizedBox(height: 16),
               _buildField('Nomor Telepon', _phoneController, Icons.phone,
                   keyboardType: TextInputType.phone),
-              const SizedBox(height: 48),
+              const SizedBox(height: 24),
+              // SECTION INFORMASI REKENING BANK (OPSIONAL UNTUK REFUND)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE0F2FE),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(Icons.account_balance, color: Color(0xFF0284C7), size: 20),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Rekening Bank (Opsional)',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  color: Color(0xFF0F2646),
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Digunakan untuk transfer refund 100%',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFBFDBFE)),
+                      ),
+                      child: const Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.info_outline, color: Color(0xFF2563EB), size: 16),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Jika konsultasi dibatalkan minimal 30 menit sebelum sesi, pengembalian dana 100% akan ditransfer ke rekening ini.',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF1E40AF),
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    _buildField(
+                      'Nama Bank (Opsional)',
+                      _bankNameController,
+                      Icons.account_balance_outlined,
+                      hintText: 'Contoh: BCA, Mandiri, BRI, BNI',
+                    ),
+                    const SizedBox(height: 14),
+                    _buildField(
+                      'Nomor Rekening (Opsional)',
+                      _bankAccountController,
+                      Icons.credit_card_outlined,
+                      keyboardType: TextInputType.number,
+                      hintText: 'Contoh: 1234567890',
+                    ),
+                    const SizedBox(height: 14),
+                    _buildField(
+                      'Nama Pemilik Rekening / Atas Nama (Opsional)',
+                      _bankAccountNameController,
+                      Icons.badge_outlined,
+                      hintText: 'Nama lengkap sesuai buku rekening',
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 32),
               ElevatedButton(
                 onPressed: _isLoading ? null : _saveProfile,
                 style: ElevatedButton.styleFrom(
@@ -219,7 +330,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Widget _buildField(
       String label, TextEditingController controller, IconData icon,
-      {TextInputType? keyboardType, String? Function(String?)? validator}) {
+      {TextInputType? keyboardType, String? Function(String?)? validator, String? hintText}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -234,6 +345,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           keyboardType: keyboardType,
           validator: validator,
           decoration: InputDecoration(
+            hintText: hintText,
+            hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
             prefixIcon: Icon(icon, color: const Color(0xFF7A93AA)),
             filled: true,
             fillColor: Colors.grey[50],

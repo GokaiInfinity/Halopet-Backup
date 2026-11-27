@@ -1,0 +1,220 @@
+TOTAL PARAGRAPHS: 211
+TOTAL TABLES: 8
+
+P0 [normal]: Pada Bab 5 ini menjelaskan hasil pengujian pada sistem. Hasil pengujian digunakan untuk melakukan analisa guna mengetahui apakah sistem yang sudah dirancang dan dibangun sudah sesuai dan dapat berjalan dengan baik. Struktur penulisan terdiri dari:
+P1 [normal]: 
+P2 [normal]: 
+P3 [normal]: 
+P4 [normal]: 
+P5 [normal]: 
+P6 [normal]: 
+P7 [normal]: CONTOH
+P8 [normal]: PENULISAN
+P9 [normal]: 
+P10 [normal]: 
+P11 [normal]: 
+P12 [normal]: 
+P13 [normal]: 
+P14 [normal]: 
+P15 [normal]: 
+P16 [normal]: 
+P17 [normal]: 
+P18 [normal]: 
+P19 [normal]: 
+P20 [normal]: 
+P21 [normal]: 
+P22 [normal]: 
+P23 [normal]: 
+P24 [normal]: BAB V
+P25 [Heading 1]: HASIL PENGUJIAN
+P26 [normal]: 
+P27 [normal]: Pengujian yang dilakukan dalam penelitian ini adalah pengujian pada sistem manajemen inventaris yang telah dikembangkan dan akan digunakan untuk calon pengguna. Terdapat dua (2) tahapan pengujian aplikasi yang dilakukan dalam penelitian ini, yaitu alpha testing dan dilanjutkan dengan beta testing.
+P28 [Heading 2]: 5.1 	Pengujian Alpha (Alpha Testing)
+P29 [normal]: Pengujian Alpha atau Alpha Testing merupakan pengujian yang dilakukan oleh perancang aplikasi dan ataupun setiap orang yang terlibat dalam pembuatan aplikasi. Pengujian ini dilakukan dengan tujuan untuk menemukan masalah, bug maupun kekurangan yang ada di dalam aplikasi sebelum aplikasi rilis dan dipakai oleh pengguna secara publik.
+P30 [normal]: Terdapat dua (2) tahapan dari alpha testing yang akan dilakukan, yaitu unit testing dan dilanjutkan dengan integration testing. Unit testing dalam pengembangan sistem manajemen inventaris akan dilakukan pada unit atau komponen individual terkecil dalam sistem/aplikasi yaitu method atau fungsi. Unit testing ini sendiri berjalan berdampingan dengan proses pengembangan sistem, dimana selain untuk menghemat resource, hal ini dilakukan agar tidak ada bagian fungsi yang terlewat dalam pengujian. Selanjutnya, integration testing dilakukan untuk memastikan aliran maupun pertukaran data antara unit atau modul yang berbeda mulus, akurat dan berjalan sesuai kebutuhan.
+P31 [normal]: 5.1.1	Unit Testing
+P32 [normal]: Unit testing telah dilakukan terhadap dua modul utama dalam aplikasi, yaitu Modul Produk dan Modul Inventory. Tujuan utama dari pengujian ini adalah untuk memastikan bahwa semua fungsi utama bekerja sesuai spesifikasi, baik terhadap input yang valid maupun penanganan error untuk input tidak valid. Adapun unit testing dilakukan selama dua (2) hari yaitu pada tanggal 18 - 19 April 2025 dan dilakukan secara bertahap pada setiap modul yang diuji. Tools yang digunakan dalam pengujian ini adalah PHPUnit, Composer, dan VS Code Editor pada framework PHP-Laravel. 
+P33 [normal]: Secara keseluruhan, pengujian mencakup sepuluh (10) test case yang semuanya berhasil dijalankan (100% berhasil). Tidak ditemukan adanya bug selama proses pengujian. Ringkasan hasil pengujian unit dapat dilihat pada Tabel 5.x di bawah ini. Namun, untuk dokumentasi hasil laporan unit testing secara lengkap dapat dilihat pada Lampiran C.
+P34 [normal]: Tabel 5.x. Ringkasan hasil unit testing sistem manajemen inventaris
+P35 [normal]: Berdasarkan ringkasan hasil pengujian di atas terdapat beberapa temuan utama selama proses unit testing dilakukan, antara lain:
+P36 [normal]: Semua fungsi utama pada ProductService dan InventoryService berjalan sesuai ekspektasi.
+P37 [normal]: Validasi terhadap stok negatif dan produk yang tidak ditemukan telah berhasil ditangani dengan exception.
+P38 [normal]: Fungsi penghapusan produk dan pengecekan inventaris berhasil memvalidasi status sebelum dan sesudah operasi.
+P39 [normal]: Adapun catatan dan rekomendasi yang perlu dilakukan ke depannya untuk perkembangan sistem yang lebih terbaru, antara lain:
+P40 [normal]: Disarankan untuk meningkatkan test coverage terhadap skenario ekstrem (edge cases) guna memperkuat stabilitas sistem.
+P41 [normal]: Pengujian ulang wajib dilakukan jika terjadi perubahan pada logika bisnis atau struktur data.
+P42 [normal]: 5.1.2	Integration Testing
+P43 [normal]: Integration testing dilakukan untuk memastikan bahwa interaksi antara modul Produk dan Inventaris berjalan optimal dalam mendukung proses bisnis yang telah dirancang. Tiga skenario pengujian dirancang untuk menguji alur utama: penambahan, penghapusan, dan konsistensi data dalam skala lebih dari satu produk. Adapun integration testing dilakukan pada tanggal 20 April 2025 dan dilakukan secara bertahap pada setiap modul yang diuji. Tools yang digunakan dalam pengujian ini adalah PHPUnit, Composer, dan VS Code Editor pada framework PHP-Laravel.
+P44 [normal]: Seluruh test case dengan total tiga (3) test case berhasil dijalankan dengan hasil 100% berhasil, tanpa adanya temuan kesalahan logika atau gangguan komunikasi antar modul. Ringkasan hasil pengujian integrasi dapat dilihat pada Tabel 5.x di bawah ini. Namun, untuk dokumentasi hasil laporan integration testing secara lengkap dapat dilihat pada Lampiran D.
+P45 [normal]: Tabel 5.x. Ringkasan hasil integration testing sistem manajemen inventaris
+P46 [normal]: Berdasarkan ringkasan hasil pengujian di atas terdapat beberapa temuan utama selama proses integration testing dilakukan, antara lain:
+P47 [normal]: Integrasi antar modul telah teruji baik secara fungsional maupun logis, serta tidak ditemukan anomali atau error selama pengujian.
+P48 [normal]: Dari semua skenario pengujian yang dilakuan, terdapat dua (2) skenario dengan tingkat kompleksitas sedang dan satu (1) skenario dengan tingkat kompleksitas tinggi.
+P49 [normal]: Adapun rekomendasi yang perlu dilakukan ke depannya, yaitu perlu adanya penambahan pengujian terhadap kondisi ekstrem seperti produk dengan stok nol, produk dengan ID yang sama (duplikat), dan penambahan serta penghapusan simultan oleh pengguna berbeda (race condition).
+P50 [normal]: 
+P51 [Heading 3]: 5.2 	Pengujian Beta (Beta Testing)
+P52 [normal]: Pengujian Beta atau Beta Testing merupakan tahap akhir dari Software Development Life Cycle (SDLC). Pengujian ini dilakukan oleh calon pengguna dimana bertujuan untuk mengetahui apakah aplikasi atau perangkat lunak yang dibuat sudah sesuai dengan yang dibutuhkan dan diharapkan oleh end user sebelum produk diluncurkan dan digunakan secara publik atau massal. Dalam penelitian ini closed beta testing dilakukan dengan melakukan wawancara dan pengujian aplikasi bersama dengan tiga (3) orang calon pengguna dari PT. Jaya Inven Abadi.
+P53 [normal]: Tujuan beta testing ini adalah mendapatkan umpan balik dari PT. Jaya Inven Abadi dan mengidentifikasi area untuk peningkatan sistem yang telah dikembangkan. Pengujian ini akan difokuskan pada fungsionalitas, kegunaan aplikasi, serta pengalaman pengguna secara keseluruhan.
+P54 [normal]: Maka dari itu, ISO/IEC 25010 yang merupakan standar internasional dalam mendefinisikan model kualitas untuk perangkat lunak dan sistem komputer, akan menjadi acuan dalam penyusunan instrumen wawancara pada beta testing.
+P55 [normal]: 5.2.1	Skema Pengujian
+P56 [normal]: Pengujian beta pada sistem manajemen inventaris mencakup fitur-fitur mulai dari manajemen data produk, hingga ke inventaris dari produk. Tujuan utamanya adalah untuk memvalidasi kepuasan dan kesesuaian ekspektasi dari semua pihak bersangkutan di PT. Jaya Inven Abadi yang akan menggunakan sistem tersebut. Sistem diujikan di ruang pertemuan PT. Jaya Inven Abadi dan dilakukan dalam satu (1) sesi pertemuan. Proses pengujian telah dilakukan pada hari Kamis, 1 Mei 2025 pukul 09.00 WIB hingga 15.00 WIB dan dihadiri oleh pemilik perusahaan serta dua (2) orang pegawai yang mengurus administrasi dan inventaris produk dari PT. Jaya Inven Abadi.
+P57 [normal]: Setelah uji coba selesai, dilakukan wawancara kepada 3 informan yang telah ditentukan sebelumnya. Wawancara ini bertujuan untuk mendapatkan beberapa saran dan juga masukan setelah informan mencoba sistem yang diujikan.
+P58 [normal]: 5.2.2	Instrumen Wawancara
+P59 [normal]: Beberapa pertanyaan wawancara disusun untuk mengevaluasi keberhasilan sistem yang diuji di PT. Jaya Inven Abadi. Acuan yang digunakan dalam penyusungan instrumen wawancara adalah ISO/IEC 25010 yang merupakan bagian dari serangkaian standar SQuaRE (Software Product Quality Requirements and Evaluation).  Adapun dua (2) kualitas model yang akan diuji, yaitu model kualitas produk (product quality model) dan model kualitas penggunaan (quality in use model).
+P60 [normal]: Model kualitas produk digunakan untuk mengevaluasi kualitas internal dan eksternal dari sistem yang telah dikembangkan. Dari delapan (8) karakteristik utama, yaitu function suitability, performance efficiency, compatibility, usability, reliability, security, maintainability, hanya security yang tidak diujikan karena bukan merupakan scope utama dalam penelitian ini. Selanjutnya, model kualitas penggunaan dengan 5 karakteristik utama, yaitu effectiveness, efficiency, satisfaction, freedom from risk, dan context coverage digunakan untuk berfokus pada pengalaman pengguna akhir saat menggunakan perangkat lunak.
+P61 [normal]: Berikut ini merupakan instrumen wawancara yang digunakan dalam beta testing:
+P62 [normal]: Tabel 5.x. Pertanyaan wawancara untuk model kualitas produk
+P63 [normal]: 
+P64 [normal]: Tabel 5.x. Pertanyaan wawancara untuk model kualitas penggunaan
+P65 [normal]: 5.2.3	Pembahasan
+P66 [normal]: Dalam proses pengujian beta yang telah dilaksanakan, jawaban dari wawancara terhadap informan dicatat untuk mengetahui kebermanfaatan, kemudahan, dan kesesuaian aplikasi dengan aturan yang ada pada PT. Jaya Inven Abadi. Uji coba telah dilaksanakan pada hari Kamis, 1 Mei 2025 pukul 09.00 WIB hingga 15.00 WIB dan dihadiri oleh pemilik perusahaan serta dua (2) orang pegawai yang mengurus administrasi dan inventaris produk dari PT. Jaya Inven Abadi.
+P67 [normal]: 
+P68 [normal]: Gambar 5.x Dokumentasi Pengujian Beta
+P69 [normal]: Adapun proses analisis yang dilakukan dari setiap jawaban informan dari proses wawancara dari setiap kriteria pada kualitas model ISO/IEC 25010 yang diuji. Pada Tabel 5.x di bawah ini disajikan hasil analisis dari jawaban wawancara dengan pihak dari PT. Jaya Inven Abadi yang terlibat yaitu pemilik perusahaan dan juga dua (2) orang karyawan perusahaan.
+P70 [normal]: Tabel 5.x. Hasil Analisis Wawancara
+P71 [normal]: 
+P72 [normal]: Berdasarkan hasil pengujian beserta dengan hasil analisis wawancara, didapatkan hasil respon yang sangat positif dan dinyatakan sangat diterima. Dst. . . .  . . . . . . . . . . . . .
+P73 [normal]: Silahkan masukkan segala sesuatu yang perlu dibahas, baik itu terkait temuan, proses pengimplementasian yang mungkin perlu dihighlight. . . .  . . . . . . . . . . . . . dst . . . . . .
+P74 [normal]: 
+P75 [normal]: Pada akhirnya, sistem yang sudah diujikan dapat berjalan dengan baik tanpa ada bug atau kendala yang berarti, namun terdapat beberapa masukan yang selanjutnya dilakukan penyesuaian di dalam aplikasi yang telah dikembangkan. Penyesuaian yang telah dilakuka, antara lain:
+P76 [normal]: Menyediakan fitur pencarian pada setiap data produk, membantu pengguna menemukan dokumen berdasarkan nama produk maupun ID produk. Hal ini sangat berguna bagi karyawan mengingat jumlah produk pada inventaris barang yang terus bertambah seiring berjalannya waktu. Gambar 5.x di bawah ini merupakan perubahan dari sebelum adanya fitur pencarian dan setelah ada penyesuaian fitur pencarian.
+P77 [normal]: 
+P78 [normal]: Gambar 5.x Penyesuaian fitur pencarian produk
+P79 [normal]: Menyesuaikan adanya bingkai overlay untuk scan produk fisik yang diperlukan dalam pencatatan inventaris produk. Overlay ini berguna untuk membantu karyawan menentukan standar posisi foto pada produk fisik agar terlihat dengan jelas. Gambar 5.x di bawah ini merupakan perubahan dari sebelum adanya overlay pada kamera dan setelah ada penyesuaian overlay pada kamera.
+P80 [normal]: 
+P81 [normal]: Gambar 5.x Penyesuaian fitur overlay pada kamera
+P82 [normal]: Selain itu, pihak PT Jaya Inven Abadi juga memberikan beberapa masukan untuk pengembangan sistem ke depannya yang mungkin dapat diterapkan dalam bentuk kerjasama lanjutan, antara lain:
+P83 [normal]: Penambahan fitur scan gambar otomatis untuk pencarian barang di dalam inventaris barang.
+P84 [normal]: Penambahan fitur pengingat terhadap barang yang sudah jatuh tempo untuk dilaksanakan maintenance.   
+P85 [normal]: 
+P86 [normal]: 
+P87 [normal]: 
+P88 [normal]: 
+P89 [normal]: 
+P90 [normal]: 
+P91 [normal]: 
+P92 [normal]: LAMPIRAN
+P93 [normal]: Lampiran A. Berisi Lampiran A
+P94 [normal]: 
+P95 [normal]: 
+P96 [normal]: 
+P97 [normal]: 
+P98 [normal]: 
+P99 [normal]: 
+P100 [normal]: 
+P101 [normal]: 
+P102 [normal]: 
+P103 [normal]: 
+P104 [normal]: 
+P105 [normal]: 
+P106 [normal]: 
+P107 [normal]: 
+P108 [normal]: 
+P109 [normal]: 
+P110 [normal]: 
+P111 [normal]: 
+P112 [normal]: 
+P113 [normal]: 
+P114 [normal]: 
+P115 [normal]: 
+P116 [normal]: 
+P117 [normal]: 
+P118 [normal]: 
+P119 [normal]: Lampiran B. Berisi Lampiran B
+P120 [normal]: 
+P121 [normal]: 
+P122 [normal]: 
+P123 [normal]: 
+P124 [normal]: 
+P125 [normal]: 
+P126 [normal]: 
+P127 [normal]: 
+P128 [normal]: 
+P129 [normal]: 
+P130 [normal]: 
+P131 [normal]: 
+P132 [normal]: 
+P133 [normal]: 
+P134 [normal]: 
+P135 [normal]: 
+P136 [normal]: 
+P137 [normal]: 
+P138 [normal]: 
+P139 [normal]: 
+P140 [normal]: 
+P141 [normal]: 
+P142 [normal]: 
+P143 [normal]: 
+P144 [Heading 2]: Lampiran C. Dokumentasi Laporan Hasil Unit Testing
+P145 [Title]: LAPORAN HASIL UNIT TESTING
+P146 [normal]: Nama Proyek			: Sistem Manajemen Inventaris
+P147 [normal]: Modul yang Diuji		:
+P148 [normal]: Modul Produk
+P149 [normal]: Modul Inventory
+P150 [normal]: Tanggal Pengujian		: 18-19 April 2025
+P151 [normal]: Penguji			: Joseph Reyvan
+P152 [normal]: Tools yang Digunakan	: PHPUnit, Composer, VS Code Editor
+P153 [normal]: Framework			: PHP-Laravel (opsional)
+P154 [Heading 1]: 1. Tujuan Pengujian
+P155 [normal]: Memastikan bahwa setiap fungsi pada modul Produk bekerja sesuai dengan spesifikasi yang telah ditentukan, serta menangani input valid maupun invalid dengan tepat.
+P156 [normal]: Memastikan bahwa setiap fungsi dalam kelas InventoryService berjalan sesuai dengan ekspektasi secara terisolasi.
+P157 [Heading 1]: 2. Daftar Test Case
+P158 [Heading 1]: 3. Rangkuman Hasil
+P159 [normal]: Total Test Case		: 10
+P160 [normal]: Lulus/passed			: 10
+P161 [normal]: Gagal				: 0
+P162 [normal]: Persentase Keberhasilan	: 100%
+P163 [Heading 1]: 4. Catatan Penting (Temuan Utama)
+P164 [normal]: Semua fungsi utama pada ProductService telah diuji.
+P165 [normal]: Perlu ditambahkan test untuk validasi nama produk kosong dan nama duplikat pada fase pengujian selanjutnya.
+P166 [normal]: Semua metode dalam InventoryService telah diuji secara menyeluruh dan berfungsi sebagaimana mestinya.
+P167 [normal]: Tidak ditemukan bug pada pengujian saat ini.
+P168 [Heading 1]: 5. Rekomendasi
+P169 [normal]: Unit test harus dijalankan kembali setelah ada perubahan logika bisnis atau struktur data pada modul Produk.
+P170 [normal]: Perlu dilakukan penambahan test coverage untuk edge cases dan skenario ekstrem disarankan.
+P171 [Heading 1]: 6. Contoh Kode Pengujian & Screenshot Log
+P172 [Heading 2]: Contoh Kode PHPUnit untuk Unit Testing
+P173 [normal]: public function testAddProductValid()
+{
+    $product = new Product('Mouse', 10);
+    $result = $this->productService->addProduct($product);
+    $this->assertEquals('Mouse', $result->getName());
+    $this->assertEquals(10, $result->getStock());
+}
+P174 [Heading 2]: Screenshot Log Pengujian
+P175 [normal]: 
+P176 [normal]: 
+P177 [normal]: 
+P178 [Heading 2]: Lampiran D. Dokumentasi Hasil Integration Testing
+P179 [Title]: LAPORAN HASIL INTEGRATION TESTING
+P180 [normal]: Nama Proyek			: Aplikasi Manajemen Inventaris
+P181 [normal]: Modul yang Diuji		:
+P182 [normal]: Modul Produk dan Inventaris
+P183 [normal]: Modul……….
+P184 [normal]: Tanggal Pengujian		: 20 April 2025
+P185 [normal]: Penguji			: Joseph Reyvan
+P186 [normal]: Tools yang Digunakan	: PHPUnit, Composer, VS Code Editor
+P187 [normal]: Framework			: PHP-Laravel (opsional)
+P188 [Heading 1]: 1. Tujuan Pengujian
+P189 [normal]: Integration testing bertujuan untuk menguji integrasi antara modul Produk dan modul Inventaris untuk memastikan bahwa proses bisnis seperti penambahan produk dan pengecekan stok berjalan dengan lancar.
+P190 [normal]: Dst……
+P191 [Heading 1]: 2. Daftar Test Case
+P192 [Heading 1]: 3. Rangkuman Hasil
+P193 [normal]: Total Test Case		: 3
+P194 [normal]: Lulus/passed			: 3
+P195 [normal]: Gagal				: 0
+P196 [normal]: Persentase Keberhasilan	: 100%
+P197 [Heading 1]: 4. Catatan Penting (Temuan Utama)
+P198 [normal]: Modul ProductService dan InventoryService telah berhasil terintegrasi dengan baik
+P199 [Heading 1]: 5. Rekomendasi
+P200 [normal]: Disarankan untuk menambahkan pengujian terhadap kondisi integrasi ekstrem seperti produk dengan stok nol atau produk duplikat.
+P201 [normal]: 6. Contoh Kode Pengujian & Screenshot Log
+P202 [normal]: Contoh Kode PHPUnit untuk Integration Testing
+P203 [normal]: public function testAddProductAndCheckInventory(){
+P204 [normal]:     $product = new Product('Mouse', 10);
+P205 [normal]:     $this->productService->addProduct($product);
+P206 [normal]:     $inventory = $this->inventoryService->getInventory();
+P207 [normal]:     $this->assertTrue($inventory->hasProduct('Mouse'));
+P208 [normal]: }
+P209 [Heading 2]: Screenshot Log Pengujian
+P210 [normal]: 

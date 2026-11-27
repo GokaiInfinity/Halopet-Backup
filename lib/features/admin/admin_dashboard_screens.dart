@@ -18,7 +18,6 @@ class AdminDashboardScreen extends StatefulWidget {
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   DateTime? _startDate;
   DateTime? _endDate;
-  String _selectedPeriod = 'Bulan Ini';
 
   String _getGreeting() {
     final hour = DateTime.now().hour;
@@ -151,10 +150,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     return const Center(child: CircularProgressIndicator());
                   }
                   final stats = snapshot.data ?? {
+                    'total_konsultasi': 0,
                     'konsultasi_hari_ini': 0,
                     'jumlah_pasien': 0,
                     'jumlah_dokter': 0,
-                    'transaksi_belum_lunas': 0,
+                    'jumlah_pemilik': 0,
                     'total_pendapatan': 0,
                   };
                   return Column(
@@ -206,75 +206,58 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          _buildSummaryItem('${stats['konsultasi_hari_ini']}', 'Konsultasi', onTap: () {
-                            Navigator.pushNamed(context, AppRoutes.adminConsultations, arguments: {
-                              'startDate': _startDate ?? DateTime.now(),
-                              'endDate': _endDate ?? DateTime.now(),
-                            });
-                          }),
-                          _buildSummaryItem('${stats['jumlah_pasien']}', 'Jumlah\nPasien', onTap: () {
-                            Navigator.pushNamed(context, AppRoutes.adminFilteredPatients, arguments: {
-                              'startDate': _startDate ?? DateTime.now(),
-                              'endDate': _endDate ?? DateTime.now(),
-                            });
-                          }),
-                          _buildSummaryItem('${stats['jumlah_dokter']}', 'Jumlah\nDokter', onTap: () {
-                            Navigator.pushNamed(context, AppRoutes.adminFilteredDoctors, arguments: {
-                              'startDate': _startDate ?? DateTime.now(),
-                              'endDate': _endDate ?? DateTime.now(),
-                            });
-                          }),
-                          _buildSummaryItem('${stats['transaksi_belum_lunas']}', 'Transaksi\nBelum Lunas', onTap: () {
-                            Navigator.pushNamed(context, AppRoutes.adminFilteredTransactions, arguments: {
-                              'startDate': _startDate ?? DateTime.now(),
-                              'endDate': _endDate ?? DateTime.now(),
-                            });
-                          }),
+                          Expanded(
+                            child: _buildSummaryItem(
+                              '${stats['total_konsultasi'] ?? stats['konsultasi_hari_ini'] ?? 0}',
+                              'Konsultasi',
+                              onTap: () {
+                                Navigator.pushNamed(context, AppRoutes.adminConsultations, arguments: {
+                                  'startDate': _startDate,
+                                  'endDate': _endDate,
+                                });
+                              },
+                            ),
+                          ),
+                          Expanded(
+                            child: _buildSummaryItem(
+                              '${stats['jumlah_pasien'] ?? 0}',
+                              'Jumlah\nPasien',
+                              onTap: () {
+                                Navigator.pushNamed(context, AppRoutes.adminFilteredPatients, arguments: {
+                                  'startDate': _startDate,
+                                  'endDate': _endDate,
+                                });
+                              },
+                            ),
+                          ),
+                          Expanded(
+                            child: _buildSummaryItem(
+                              '${stats['jumlah_dokter'] ?? 0}',
+                              'Jumlah\nDokter',
+                              onTap: () {
+                                Navigator.pushNamed(context, AppRoutes.adminDoctors, arguments: {
+                                  'startDate': _startDate,
+                                  'endDate': _endDate,
+                                });
+                              },
+                            ),
+                          ),
+                          Expanded(
+                            child: _buildSummaryItem(
+                              '${stats['jumlah_pemilik'] ?? 0}',
+                              'Jumlah\nPemilik Hewan',
+                              onTap: () {
+                                Navigator.pushNamed(context, AppRoutes.adminUsers, arguments: {
+                                  'initialIndex': 3,
+                                });
+                              },
+                            ),
+                          ),
                         ],
                       ),
                     ],
                   );
                 },
-              ),
-              const SizedBox(height: 32),
-
-              // MENU CEPAT
-              const Text('Menu Cepat',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                      color: Color(0xFF0F2646))),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 24,
-                runSpacing: 24,
-                alignment: WrapAlignment.center,
-                children: [
-                  _buildQuickMenu(
-                      Icons.medical_services_outlined,
-                      'Dokter',
-                      () =>
-                          Navigator.pushNamed(context, AppRoutes.adminDoctors)),
-                  _buildQuickMenu(
-                      Icons.payment,
-                      'Pembayaran',
-                      () => Navigator.pushNamed(
-                          context, AppRoutes.adminTransactions)),
-                  _buildQuickMenu(
-                      Icons.article_outlined,
-                      'Layanan',
-                      () => Navigator.pushNamed(
-                          context,
-                          AppRoutes
-                              .adminServices)), // Replaced "Konten" with "Layanan" for better flow
-                  _buildQuickMenu(Icons.group_outlined, 'Pengguna',
-                      () => Navigator.pushNamed(context, AppRoutes.adminUsers)),
-                  _buildQuickMenu(
-                      Icons.settings_outlined,
-                      'Pengaturan',
-                      () => Navigator.pushNamed(
-                          context, AppRoutes.adminSettings)),
-                ],
               ),
               const SizedBox(height: 32),
 
@@ -296,18 +279,40 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ],
               ),
               const SizedBox(height: 16),
-              _buildActivityItem(
-                  Icons.chat_bubble,
-                  Colors.blue,
-                  'Konsultasi baru dengan Drh. Anisa Putri',
-                  'Pasien: Milo (Golden Retriever)',
-                  '10 menit yang lalu'),
-              _buildActivityItem(
-                  Icons.payment,
-                  Colors.green,
-                  'Pembayaran diterima',
-                  'INV-2025-0512-001',
-                  '30 menit yang lalu'),
+              FutureBuilder<List<Map<String, dynamic>>>(
+                future: DatabaseHelper.instance.getAdminRecentActivities(limit: 5),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: CircularProgressIndicator(),
+                      ),
+                    );
+                  }
+                  final activities = snapshot.data ?? [];
+                  if (activities.isEmpty) {
+                    return Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.grey.shade200),
+                      ),
+                      child: const Center(
+                        child: Text(
+                          'Belum ada aktivitas tercatat',
+                          style: TextStyle(color: Color(0xFF7A93AA)),
+                        ),
+                      ),
+                    );
+                  }
+
+                  return Column(
+                    children: activities.map((act) => _buildActivityItem(context, act)).toList(),
+                  );
+                },
+              ),
             ],
           ),
         ),
@@ -413,72 +418,126 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
-  Widget _buildQuickMenu(IconData icon, String label, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: 80,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-                color: const Color(0xFFE3F2FD),
-                borderRadius: BorderRadius.circular(16)),
-            child: Icon(icon, color: const Color(0xFF2196F3)),
-          ),
-          const SizedBox(height: 8),
-          Text(label,
-              style: const TextStyle(
-                  fontSize: 11,
-                  color: Color(0xFF7A93AA),
-                  fontWeight: FontWeight.w600)),
-        ],
-      ),
-      ),
-    );
-  }
+  Widget _buildActivityItem(BuildContext context, Map<String, dynamic> act) {
+    final type = act['activity_type']?.toString() ?? '';
+    IconData icon;
+    Color color;
 
-  Widget _buildActivityItem(
-      IconData icon, Color color, String title, String subtitle, String time) {
+    switch (type) {
+      case 'consultation':
+        icon = Icons.chat_bubble_outline_rounded;
+        color = const Color(0xFF2196F3);
+        break;
+      case 'payment':
+        icon = Icons.account_balance_wallet_outlined;
+        color = const Color(0xFF10B981);
+        break;
+      case 'doctor_registration':
+        icon = Icons.medical_services_outlined;
+        color = const Color(0xFF8B5CF6);
+        break;
+      case 'user_registration':
+        icon = Icons.person_add_outlined;
+        color = const Color(0xFFF59E0B);
+        break;
+      default:
+        icon = Icons.notifications_active_outlined;
+        color = const Color(0xFF2196F3);
+    }
+
+    final title = act['title']?.toString() ?? 'Aktivitas';
+    final subtitle = act['subtitle']?.toString() ?? '';
+    final timeStr = formatActivityTime(act['created_at']);
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, color: color),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => handleAdminActivityTap(
+            context,
+            act,
+            onRefresh: () {
+              if (mounted) setState(() {});
+            },
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
               children: [
-                Text(title,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, color: Color(0xFF0F2646))),
-                const SizedBox(height: 4),
-                Text(subtitle,
-                    style: const TextStyle(
-                        color: Color(0xFF7A93AA), fontSize: 12)),
-                const SizedBox(height: 4),
-                Text(time,
-                    style: const TextStyle(color: Colors.grey, fontSize: 10)),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: color, size: 22),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0F2646),
+                          fontSize: 14,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          color: Color(0xFF7A93AA),
+                          fontSize: 12,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Icon(Icons.access_time_rounded, size: 12, color: Colors.grey.shade400),
+                          const SizedBox(width: 4),
+                          Text(
+                            timeStr,
+                            style: TextStyle(color: Colors.grey.shade500, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.chevron_right, color: Color(0xFF7A93AA), size: 20),
+                ),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, color: Colors.grey),
-        ],
+        ),
       ),
     );
   }
@@ -696,10 +755,491 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 }
 
-// ==== MOCKUP 08: NOTIFIKASI ====
-class AdminNotificationScreen extends StatelessWidget {
+// ==== HELPER WAKTU AKTIVITAS ====
+String formatActivityTime(dynamic rawDate) {
+  if (rawDate == null) return '';
+  DateTime? dt;
+  if (rawDate is DateTime) {
+    dt = rawDate;
+  } else if (rawDate is String) {
+    try {
+      dt = DateTime.parse(rawDate);
+    } catch (_) {
+      return rawDate;
+    }
+  }
+  if (dt == null) return '';
+
+  final now = DateTime.now();
+  final diff = now.difference(dt);
+  if (diff.inMinutes < 1) {
+    return 'Baru saja';
+  } else if (diff.inMinutes < 60) {
+    return '${diff.inMinutes} mnt lalu';
+  } else if (diff.inHours < 24 && dt.day == now.day) {
+    return 'Hari ini ${DateFormat('HH:mm').format(dt)}';
+  } else if (diff.inDays == 1 || (diff.inHours < 48 && dt.day == now.day - 1)) {
+    return 'Kemarin ${DateFormat('HH:mm').format(dt)}';
+  } else {
+    return DateFormat('dd MMM yyyy, HH:mm').format(dt);
+  }
+}
+
+Future<void> handleAdminActivityTap(
+  BuildContext context,
+  Map<String, dynamic> act, {
+  VoidCallback? onRefresh,
+}) async {
+  final type = act['activity_type']?.toString() ?? '';
+  final role = act['user_role']?.toString() ?? act['method']?.toString().toLowerCase() ?? '';
+  final isDoctorReg = type == 'doctor_registration' || role == 'doctor';
+
+  if (isDoctorReg) {
+    Map<String, dynamic>? doctorData;
+    if (act['user_data'] is Map) {
+      doctorData = Map<String, dynamic>.from(act['user_data'] as Map);
+    } else {
+      final refId = act['ref_id'];
+      final allUsers = await DatabaseHelper.instance.getAllUsers();
+      final match = allUsers.where((u) =>
+          u['role'] == 'doctor' &&
+          (u['doctor_id'] == refId || u['id'] == refId || u['user_id'] == refId));
+      if (match.isNotEmpty) {
+        doctorData = Map<String, dynamic>.from(match.first);
+      }
+    }
+
+    if (doctorData != null && context.mounted) {
+      await Navigator.pushNamed(
+        context,
+        AppRoutes.adminDoctorDetail,
+        arguments: doctorData,
+      );
+      onRefresh?.call();
+      return;
+    }
+  }
+
+  final isAdminReg = role == 'admin';
+  if (isAdminReg) {
+    Map<String, dynamic>? adminData;
+    if (act['user_data'] is Map) {
+      adminData = Map<String, dynamic>.from(act['user_data'] as Map);
+    } else {
+      final refId = act['ref_id'];
+      final allUsers = await DatabaseHelper.instance.getAllUsers();
+      final match = allUsers.where((u) =>
+          u['role'] == 'admin' &&
+          (u['id'] == refId || u['user_id'] == refId));
+      if (match.isNotEmpty) {
+        adminData = Map<String, dynamic>.from(match.first);
+      }
+    }
+
+    if (adminData != null && context.mounted) {
+      await Navigator.pushNamed(
+        context,
+        AppRoutes.adminUserDetail,
+        arguments: adminData,
+      );
+      onRefresh?.call();
+      return;
+    }
+  }
+
+  if (context.mounted) {
+    showAdminActivityDetailModal(context, act);
+  }
+}
+
+// ==== DETAIL AKTIVITAS MODAL BOTTOM SHEET ====
+void showAdminActivityDetailModal(BuildContext context, Map<String, dynamic> act) {
+  final type = act['activity_type']?.toString() ?? 'activity';
+  IconData icon;
+  Color themeColor;
+  String typeLabel;
+
+  switch (type) {
+    case 'consultation':
+      icon = Icons.chat_bubble_outline_rounded;
+      themeColor = const Color(0xFF2196F3);
+      typeLabel = 'Konsultasi';
+      break;
+    case 'payment':
+      icon = Icons.account_balance_wallet_outlined;
+      themeColor = const Color(0xFF10B981);
+      typeLabel = 'Pembayaran';
+      break;
+    case 'doctor_registration':
+      icon = Icons.medical_services_outlined;
+      themeColor = const Color(0xFF8B5CF6);
+      typeLabel = 'Registrasi Dokter';
+      break;
+    case 'user_registration':
+      icon = Icons.person_add_outlined;
+      themeColor = const Color(0xFFF59E0B);
+      typeLabel = 'Registrasi Pengguna';
+      break;
+    default:
+      icon = Icons.notifications_active_outlined;
+      themeColor = const Color(0xFF2196F3);
+      typeLabel = 'Aktivitas Sistem';
+  }
+
+  final String title = act['title']?.toString() ?? 'Detail Aktivitas';
+  final String refId = act['ref_id']?.toString() ?? '-';
+  final String status = act['status']?.toString().toLowerCase() ?? '';
+
+  Color statusBg;
+  Color statusFg;
+  String statusText;
+
+  switch (status) {
+    case 'completed':
+    case 'selesai':
+      statusBg = const Color(0xFFECFDF5);
+      statusFg = const Color(0xFF10B981);
+      statusText = 'Selesai';
+      break;
+    case 'paid':
+    case 'lunas':
+      statusBg = const Color(0xFFECFDF5);
+      statusFg = const Color(0xFF10B981);
+      statusText = 'Lunas';
+      break;
+    case 'active':
+    case 'berlangsung':
+      statusBg = const Color(0xFFEFF6FF);
+      statusFg = const Color(0xFF2196F3);
+      statusText = 'Berlangsung';
+      break;
+    case 'pending':
+    case 'menunggu':
+      statusBg = const Color(0xFFFFFBEB);
+      statusFg = const Color(0xFFF59E0B);
+      statusText = 'Menunggu';
+      break;
+    case 'verified':
+    case 'terverifikasi':
+      statusBg = const Color(0xFFF0FDFA);
+      statusFg = const Color(0xFF0D9488);
+      statusText = 'Terverifikasi';
+      break;
+    case 'cancelled':
+    case 'batal':
+      statusBg = const Color(0xFFFEF2F2);
+      statusFg = const Color(0xFFEF4444);
+      statusText = 'Dibatalkan';
+      break;
+    default:
+      statusBg = const Color(0xFFF1F5F9);
+      statusFg = const Color(0xFF64748B);
+      statusText = status.isNotEmpty ? status.toUpperCase() : 'Tercatat';
+  }
+
+  DateTime? parsedDate;
+  if (act['created_at'] is DateTime) {
+    parsedDate = act['created_at'];
+  } else if (act['created_at'] is String) {
+    try {
+      parsedDate = DateTime.parse(act['created_at']);
+    } catch (_) {}
+  }
+  final dateFormatted = parsedDate != null
+      ? DateFormat('EEEE, dd MMMM yyyy - HH:mm', 'id_ID').format(parsedDate)
+      : (act['created_at']?.toString() ?? '-');
+
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (modalContext) {
+      return Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Drag handle
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 20),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+
+              // Header bar: Icon, Type Badge & Close button
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: themeColor.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(icon, color: themeColor, size: 28),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: themeColor.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            typeLabel.toUpperCase(),
+                            style: TextStyle(
+                              color: themeColor,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF0F2646),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Color(0xFF7A93AA)),
+                    onPressed: () => Navigator.pop(modalContext),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              // Status & Reference ID Bar
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'ID Referensi',
+                          style: TextStyle(fontSize: 11, color: Color(0xFF7A93AA)),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          refId,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F2646),
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ],
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: statusBg,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: statusFg.withOpacity(0.3)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(color: statusFg, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            statusText,
+                            style: TextStyle(
+                              color: statusFg,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Detail List Container
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Column(
+                  children: [
+                    _buildModalDetailRow(Icons.calendar_today_outlined, 'Waktu Transaksi', dateFormatted),
+                    if (act['doctor_name'] != null) ...[
+                      const Divider(height: 16),
+                      _buildModalDetailRow(Icons.medical_services_outlined, 'Dokter', act['doctor_name']),
+                    ],
+                    if (act['owner_name'] != null) ...[
+                      const Divider(height: 16),
+                      _buildModalDetailRow(Icons.person_outline_rounded, 'Pemilik Anabul', act['owner_name']),
+                    ],
+                    if (act['pet_name'] != null) ...[
+                      const Divider(height: 16),
+                      _buildModalDetailRow(Icons.pets_outlined, 'Nama Anabul', act['pet_name']),
+                    ],
+                    if (act['amount'] != null) ...[
+                      const Divider(height: 16),
+                      _buildModalDetailRow(
+                        Icons.payments_outlined,
+                        'Biaya / Nominal',
+                        NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0).format(act['amount']),
+                        valueColor: const Color(0xFF10B981),
+                        isBold: true,
+                      ),
+                    ],
+                    if (act['method'] != null) ...[
+                      const Divider(height: 16),
+                      _buildModalDetailRow(Icons.credit_card_outlined, 'Metode Pembayaran', act['method']),
+                    ],
+                    if (act['complaint'] != null && act['complaint'].toString().isNotEmpty) ...[
+                      const Divider(height: 16),
+                      _buildModalDetailRow(Icons.description_outlined, 'Keluhan / Catatan', act['complaint']),
+                    ],
+                    if (act['role'] != null) ...[
+                      const Divider(height: 16),
+                      _buildModalDetailRow(Icons.badge_outlined, 'Role Akun', act['role'].toString().toUpperCase()),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // Action Buttons
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(modalContext),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        side: BorderSide(color: Colors.grey.shade300),
+                      ),
+                      child: const Text('Tutup', style: TextStyle(color: Color(0xFF7A93AA))),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(modalContext);
+                        if (type == 'consultation' || type == 'payment') {
+                          Navigator.pushNamed(context, AppRoutes.adminConsultations);
+                        } else {
+                          Navigator.pushNamed(context, AppRoutes.adminUsers);
+                        }
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: themeColor,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        elevation: 0,
+                      ),
+                      child: Text(
+                        (type == 'consultation' || type == 'payment')
+                            ? 'Manajemen Konsultasi'
+                            : 'Manajemen Pengguna',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Widget _buildModalDetailRow(
+  IconData icon,
+  String label,
+  String value, {
+  Color? valueColor,
+  bool isBold = false,
+}) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: const Color(0xFF7A93AA)),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 120,
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: Color(0xFF7A93AA)),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
+              color: valueColor ?? const Color(0xFF0F2646),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+// ==== MOCKUP 08: NOTIFIKASI & LOG AKTIVITAS ====
+class AdminNotificationScreen extends StatefulWidget {
   const AdminNotificationScreen({super.key});
 
+  @override
+  State<AdminNotificationScreen> createState() => _AdminNotificationScreenState();
+}
+
+class _AdminNotificationScreenState extends State<AdminNotificationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -708,13 +1248,11 @@ class AdminNotificationScreen extends StatelessWidget {
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios,
-              color: Color(0xFF0F2646), size: 20),
+          icon: const Icon(Icons.arrow_back_ios, color: Color(0xFF0F2646), size: 20),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text('Notifikasi',
-            style: TextStyle(
-                color: Color(0xFF0F2646), fontWeight: FontWeight.w800)),
+        title: const Text('Semua Aktivitas & Notifikasi',
+            style: TextStyle(color: Color(0xFF0F2646), fontWeight: FontWeight.w800, fontSize: 18)),
         centerTitle: true,
       ),
       body: DefaultTabController(
@@ -738,37 +1276,42 @@ class AdminNotificationScreen extends StatelessWidget {
                 tabs: [
                   Tab(text: 'Semua'),
                   Tab(text: 'Konsultasi'),
-                  Tab(text: 'Sistem'),
-                  Tab(text: 'Lainnya'),
+                  Tab(text: 'Pembayaran'),
+                  Tab(text: 'Pengguna'),
                 ],
               ),
             ),
             const SizedBox(height: 16),
             Expanded(
               child: FutureBuilder<List<Map<String, dynamic>>>(
-                future: DatabaseHelper.instance.getAdminNotifications(),
+                future: DatabaseHelper.instance.getAdminRecentActivities(limit: 50),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final notifications = snapshot.data ?? [];
-                  if (notifications.isEmpty) return const Center(child: Text("Belum ada notifikasi"));
-                  return ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    itemCount: notifications.length,
-                    itemBuilder: (context, index) {
-                      final notif = notifications[index];
-                      return _buildNotificationItem(
-                        Icons.notifications_active,
-                        Colors.blue,
-                        notif['title'] ?? '',
-                        notif['message'] ?? '',
-                        notif['created_at'] ?? '',
-                        notif['is_read'] == 0
-                      );
-                    },
+                  final allActivities = snapshot.data ?? [];
+
+                  final consultationActivities = allActivities
+                      .where((a) => a['activity_type'] == 'consultation')
+                      .toList();
+                  final paymentActivities = allActivities
+                      .where((a) => a['activity_type'] == 'payment')
+                      .toList();
+                  final userActivities = allActivities
+                      .where((a) =>
+                          a['activity_type'] == 'doctor_registration' ||
+                          a['activity_type'] == 'user_registration')
+                      .toList();
+
+                  return TabBarView(
+                    children: [
+                      _buildActivityListView(context, allActivities, 'Belum ada aktivitas tercatat'),
+                      _buildActivityListView(context, consultationActivities, 'Belum ada aktivitas konsultasi'),
+                      _buildActivityListView(context, paymentActivities, 'Belum ada aktivitas pembayaran'),
+                      _buildActivityListView(context, userActivities, 'Belum ada aktivitas registrasi pengguna'),
+                    ],
                   );
-                }
+                },
               ),
             ),
           ],
@@ -777,59 +1320,154 @@ class AdminNotificationScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildNotificationItem(IconData icon, Color color, String title,
-      String subtitle, String time, bool isUnread) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isUnread ? color.withOpacity(0.05) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-            color: isUnread ? color.withOpacity(0.3) : Colors.grey.shade200),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-                color: color.withOpacity(0.1), shape: BoxShape.circle),
-            child: Icon(icon, color: color, size: 20),
+  Widget _buildActivityListView(
+    BuildContext context,
+    List<Map<String, dynamic>> activities,
+    String emptyMessage,
+  ) {
+    if (activities.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.inbox_outlined, size: 56, color: Colors.grey.shade300),
+            const SizedBox(height: 12),
+            Text(
+              emptyMessage,
+              style: const TextStyle(color: Color(0xFF7A93AA), fontSize: 14),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      itemCount: activities.length,
+      itemBuilder: (context, index) {
+        final act = activities[index];
+        final type = act['activity_type']?.toString() ?? '';
+        IconData icon;
+        Color color;
+
+        switch (type) {
+          case 'consultation':
+            icon = Icons.chat_bubble_outline_rounded;
+            color = const Color(0xFF2196F3);
+            break;
+          case 'payment':
+            icon = Icons.account_balance_wallet_outlined;
+            color = const Color(0xFF10B981);
+            break;
+          case 'doctor_registration':
+            icon = Icons.medical_services_outlined;
+            color = const Color(0xFF8B5CF6);
+            break;
+          case 'user_registration':
+            icon = Icons.person_add_outlined;
+            color = const Color(0xFFF59E0B);
+            break;
+          default:
+            icon = Icons.notifications_active_outlined;
+            color = const Color(0xFF2196F3);
+        }
+
+        final title = act['title']?.toString() ?? 'Aktivitas';
+        final subtitle = act['subtitle']?.toString() ?? '';
+        final timeStr = formatActivityTime(act['created_at']);
+
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.grey.shade200),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.02),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => handleAdminActivityTap(
+                context,
+                act,
+                onRefresh: () {
+                  if (mounted) setState(() {});
+                },
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
                   children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: color.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(icon, color: color, size: 22),
+                    ),
+                    const SizedBox(width: 14),
                     Expanded(
-                        child: Text(title,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
                             style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF0F2646)))),
-                    if (isUnread)
-                      Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                              color: Colors.blue, shape: BoxShape.circle)),
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0F2646),
+                              fontSize: 14,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            subtitle,
+                            style: const TextStyle(
+                              color: Color(0xFF7A93AA),
+                              fontSize: 12,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Icon(Icons.access_time_rounded, size: 12, color: Colors.grey.shade400),
+                              const SizedBox(width: 4),
+                              Text(
+                                timeStr,
+                                style: TextStyle(color: Colors.grey.shade500, fontSize: 11),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(Icons.chevron_right, color: Color(0xFF7A93AA), size: 20),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(subtitle,
-                    style: const TextStyle(
-                        color: Color(0xFF7A93AA), fontSize: 13, height: 1.4)),
-                const SizedBox(height: 8),
-                Text(time,
-                    style: const TextStyle(color: Colors.grey, fontSize: 11)),
-              ],
+              ),
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

@@ -1,32 +1,87 @@
 import 'package:postgres/postgres.dart';
 
 class PgExecutor {
-  final Session session;
-  PgExecutor(this.session);
+  Session session;
+  final Future<Session> Function()? onReconnect;
+  PgExecutor(this.session, [this.onReconnect]);
 
-  String _convertQuery(String sql) {
-    int count = 1;
-    return sql.replaceAllMapped(RegExp(r'\?'), (match) => '\$${count++}');
+  bool _isConnectionError(Object e) {
+    final s = e.toString().toLowerCase();
+    return s.contains('closing down') ||
+        s.contains('connection closed') ||
+        s.contains('connection is closing') ||
+        s.contains('closed') ||
+        s.contains('socketexception') ||
+        s.contains('broken pipe') ||
+        s.contains('connection reset') ||
+        s.contains('57p01') ||
+        s.contains('57p02') ||
+        s.contains('57p03') ||
+        s.contains('clientexception') ||
+        s.contains('severity.error connection');
+  }
+
+  Future<Result> _executeWithRetry(Sql sql) async {
+    try {
+      return await session.execute(
+        sql,
+        queryMode: QueryMode.simple,
+      );
+    } catch (e) {
+      if (_isConnectionError(e) && onReconnect != null) {
+        try {
+          final newSession = await onReconnect!();
+          session = newSession;
+          return await session.execute(
+            sql,
+            queryMode: QueryMode.simple,
+          );
+        } catch (_) {
+          rethrow;
+        }
+      }
+      rethrow;
+    }
+  }
+
+  String _formatLiteral(Object? value) {
+    if (value == null) {
+      return 'NULL';
+    } else if (value is bool) {
+      return value ? '1' : '0';
+    } else if (value is num) {
+      return value.toString();
+    } else if (value is DateTime) {
+      return "'${value.toIso8601String()}'";
+    } else if (value is String) {
+      return "'${value.replaceAll("'", "''")}'";
+    } else {
+      return "'${value.toString().replaceAll("'", "''")}'";
+    }
+  }
+
+  String _inlineSql(String sql, [List<Object?>? arguments]) {
+    if (arguments == null || arguments.isEmpty) return sql;
+    int index = 0;
+    return sql.replaceAllMapped(RegExp(r'\?'), (match) {
+      if (index < arguments.length) {
+        return _formatLiteral(arguments[index++]);
+      }
+      return match.group(0)!;
+    });
   }
 
   Future<void> execute(String sql, [List<Object?>? arguments]) async {
-    final converted = _convertQuery(sql);
-    // Convert SQLite syntax to PostgreSQL
-    final cleanSql = converted
+    final cleanSql = sql
         .replaceAll('INTEGER PRIMARY KEY AUTOINCREMENT', 'SERIAL PRIMARY KEY')
         .replaceAll('AUTOINCREMENT', 'SERIAL');
-    await session.execute(
-      Sql(cleanSql),
-      parameters: arguments?.map(_mapParam).toList(),
-    );
+    final finalSql = _inlineSql(cleanSql, arguments);
+    await _executeWithRetry(Sql(finalSql));
   }
 
   Future<List<Map<String, dynamic>>> rawQuery(String sql, [List<Object?>? arguments]) async {
-    final converted = _convertQuery(sql);
-    final result = await session.execute(
-      Sql(converted),
-      parameters: arguments?.map(_mapParam).toList(),
-    );
+    final finalSql = _inlineSql(sql, arguments);
+    final result = await _executeWithRetry(Sql(finalSql));
     return result.map((r) => r.toColumnMap()).toList();
   }
 
@@ -42,8 +97,7 @@ class PgExecutor {
     final cols = columns != null && columns.isNotEmpty ? columns.join(', ') : '*';
     var sql = 'SELECT $cols FROM $table';
     if (where != null) {
-      final convertedWhere = _convertQuery(where);
-      sql += ' WHERE $convertedWhere';
+      sql += ' WHERE $where';
     }
     if (orderBy != null) {
       sql += ' ORDER BY $orderBy';
@@ -60,15 +114,14 @@ class PgExecutor {
   Future<int> insert(String table, Map<String, Object?> values) async {
     if (values.isEmpty) return 0;
     final columnsList = values.keys.join(', ');
-    final placeholders = List.generate(values.length, (i) => '\$${i + 1}').join(', ');
-    final sql = 'INSERT INTO $table ($columnsList) VALUES ($placeholders) RETURNING id';
+    final valList = values.values.map(_formatLiteral).join(', ');
+    final sql = 'INSERT INTO $table ($columnsList) VALUES ($valList) RETURNING id';
     
-    final result = await session.execute(
-      Sql(sql),
-      parameters: values.values.map(_mapParam).toList(),
-    );
+    final result = await _executeWithRetry(Sql(sql));
     if (result.isNotEmpty && result.first.isNotEmpty) {
-      return result.first[0] as int;
+      final firstVal = result.first[0];
+      if (firstVal is int) return firstVal;
+      return int.tryParse(firstVal.toString()) ?? 0;
     }
     return 0;
   }
@@ -81,46 +134,30 @@ class PgExecutor {
   }) async {
     if (values.isEmpty) return 0;
     
-    int paramIndex = 1;
-    final setClause = values.keys.map((k) => '$k = \$${paramIndex++}').join(', ');
-    
+    final setClause = values.entries.map((e) => '${e.key} = ${_formatLiteral(e.value)}').join(', ');
     var sql = 'UPDATE $table SET $setClause';
-    final List<Object?> params = values.values.map(_mapParam).toList();
-    
     if (where != null) {
-      final convertedWhere = where.replaceAllMapped(RegExp(r'\?'), (m) => '\$${paramIndex++}');
-      sql += ' WHERE $convertedWhere';
-      if (whereArgs != null) {
-        params.addAll(whereArgs.map(_mapParam));
-      }
+      sql += ' WHERE ${_inlineSql(where, whereArgs)}';
     }
     
-    final result = await session.execute(Sql(sql), parameters: params);
+    final result = await _executeWithRetry(Sql(sql));
     return result.affectedRows;
   }
 
   Future<int> delete(String table, {String? where, List<Object?>? whereArgs}) async {
     var sql = 'DELETE FROM $table';
     if (where != null) {
-      final convertedWhere = _convertQuery(where);
-      sql += ' WHERE $convertedWhere';
+      sql += ' WHERE ${_inlineSql(where, whereArgs)}';
     }
-    final result = await session.execute(
-      Sql(sql),
-      parameters: whereArgs?.map(_mapParam).toList(),
-    );
+    final result = await _executeWithRetry(Sql(sql));
     return result.affectedRows;
-  }
-  
-  Object? _mapParam(Object? p) {
-    if (p is bool) return p ? 1 : 0; 
-    return p;
   }
 }
 
 class PgDatabase extends PgExecutor {
-  final Connection conn;
-  PgDatabase(this.conn) : super(conn);
+  Connection conn;
+  PgDatabase(this.conn, [Future<Session> Function()? onReconnect])
+      : super(conn, onReconnect);
 
   Future<T> transaction<T>(Future<T> Function(PgExecutor txn) action) async {
     return await conn.runTx((ctx) async {

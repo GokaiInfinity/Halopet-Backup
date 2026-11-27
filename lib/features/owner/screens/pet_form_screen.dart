@@ -1,18 +1,11 @@
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:halopet_mobile/services/supabase_storage_service.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import '../../../app/routes.dart';
-import '../../../app/theme.dart';
-import '../../../core/widgets/common_widgets.dart';
-import '../../../core/widgets/role_scaffolds.dart';
 import '../../../database/database_helper.dart';
 import '../../../providers/auth_provider.dart';
-import '../../../providers/consultation_provider.dart';
-import '../../../providers/doctor_provider.dart';
 import '../../../providers/pet_provider.dart';
 
 class PetFormScreen extends StatefulWidget {
@@ -26,11 +19,56 @@ class _PetFormScreenState extends State<PetFormScreen> {
   final form = GlobalKey<FormState>();
   late final TextEditingController name, breed, age, weight, tanggalLahir, warnaCiri;
   late TextEditingController microchipId;
-  String bloodType = 'Tidak Tahu';
+  String bloodType = 'Masih Rahasia Nih 🤫✨';
   String species = 'Kucing';
-  String gender = 'Jantan';
+  String gender = 'Ganteng';
   String statusSteril = 'Belum Steril';
   String _photoPath = '';
+
+  static const List<String> _popularDogBreeds = [
+    'Buldog Prancis',
+    'Chihuahua',
+    'Golden Retriever',
+    'Labrador retriever',
+    'Miniature Schnauzer',
+    'Pomeranian',
+    'Poodle',
+    'Shih Tzu',
+    'Siberian Husky',
+  ];
+
+  static const List<String> _popularCatBreeds = [
+    'Anggora',
+    'Bengal',
+    'British Shorthair',
+    'Campuran Persia',
+    'Kucing Ras Campuran',
+    'Maine Coon',
+    'Persia',
+    'Scottish Fold',
+    'Siamese',
+  ];
+
+  static const List<String> _dogBloodTypes = [
+    'DEA 1.1',
+    'DEA 1.2',
+    'DEA 3',
+    'DEA 4',
+    'DEA 5',
+    'DEA 7',
+    'Masih Rahasia Nih 🤫✨',
+  ];
+
+  static const List<String> _catBloodTypes = [
+    'A',
+    'B',
+    'AB',
+    'Masih Rahasia Nih 🤫✨',
+  ];
+
+  String? _selectedBreedOption;
+  late final TextEditingController _otherBreedController;
+  String _ageDisplay = '';
 
   List<String> alergi = [];
   List<Map<String, String>> riwayatVaksin = [];
@@ -49,43 +87,140 @@ class _PetFormScreenState extends State<PetFormScreen> {
     tanggalLahir = TextEditingController(text: '${p?['tanggal_lahir'] ?? ''}');
     warnaCiri = TextEditingController(text: '${p?['warna_ciri'] ?? ''}');
     microchipId = TextEditingController(text: '${p?['microchip_id'] ?? ''}');
-    bloodType = p != null && p['blood_type'] != null && p['blood_type'].toString().isNotEmpty ? p['blood_type'].toString() : 'Tidak Tahu';
+    bloodType = p != null && p['blood_type'] != null && p['blood_type'].toString().isNotEmpty && p['blood_type'].toString() != 'Tidak Tahu' ? p['blood_type'].toString() : 'Masih Rahasia Nih 🤫✨';
     
     species = p != null ? '${p['species'] ?? 'Kucing'}' : 'Kucing';
-    gender = p != null ? '${p['gender'] ?? 'Jantan'}' : 'Jantan';
+    gender = p != null
+        ? ('${p['gender']}'.toLowerCase() == 'betina' || '${p['gender']}'.toLowerCase() == 'cantik'
+            ? 'Cantik'
+            : 'Ganteng')
+        : 'Ganteng';
     statusSteril = p != null ? '${p['status_steril'] ?? 'Belum Steril'}' : 'Belum Steril';
     _photoPath = p != null ? '${p['photo'] ?? ''}' : '';
 
-    final alergiStr = '${p?['alergi'] ?? ''}';
-    if (alergiStr.isNotEmpty) {
-      alergi = alergiStr.split(', ').toList();
+    final rawAlergi = p?['alergi']?.toString() ?? '';
+    if (rawAlergi.isNotEmpty && rawAlergi != '-') {
+      alergi = rawAlergi
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty && e != '-')
+          .toList();
+    }
+
+    final currentBreed = p?['breed']?.toString() ?? '';
+    final listToCheck = (species == 'Anjing') ? _popularDogBreeds : _popularCatBreeds;
+    if (currentBreed.isNotEmpty) {
+      if (listToCheck.contains(currentBreed)) {
+        _selectedBreedOption = currentBreed;
+        _otherBreedController = TextEditingController();
+      } else {
+        _selectedBreedOption = 'Others';
+        _otherBreedController = TextEditingController(text: currentBreed);
+      }
+    } else {
+      _selectedBreedOption = listToCheck.first;
+      breed.text = listToCheck.first;
+      _otherBreedController = TextEditingController();
+    }
+
+    // Hitung umur detail jika tanggalLahir ada
+    if (tanggalLahir.text.isNotEmpty) {
+      try {
+        final parts = tanggalLahir.text.split('-');
+        if (parts.length == 3) {
+          final dt = DateTime(int.parse(parts[2]), int.parse(parts[1]), int.parse(parts[0]));
+          _calculateDetailedAge(dt);
+        }
+      } catch (e) {
+        // ignore
+      }
     }
 
     if (p != null) {
       final petId = p['id'] as int;
       Future.microtask(() async {
+        if (!mounted) return;
         final pProvider = context.read<PetProvider>();
         await pProvider.loadDetails(petId);
-        if (mounted) {
-          setState(() {
-            riwayatVaksin = pProvider.vaccinations.map((e) => {
-              'name': e['name'].toString(),
-              'date': e['date'].toString(),
-              'brand': e['brand']?.toString() ?? '',
-              'batch_number': e['batch_number']?.toString() ?? ''
-            }).toList();
-            riwayatPenyakit = pProvider.diseases.map((e) => {
-              'name': e['name'].toString(),
-              'date': e['date'].toString()
-            }).toList();
-          });
-        }
+        final freshPet = await DatabaseHelper.instance.getPet(petId);
+        if (!mounted) return;
+        setState(() {
+          if (freshPet != null && alergi.isEmpty) {
+            final raw = freshPet['alergi']?.toString() ?? '';
+            if (raw.isNotEmpty && raw != '-') {
+              alergi = raw
+                  .split(',')
+                  .map((e) => e.trim())
+                  .where((e) => e.isNotEmpty && e != '-')
+                  .toList();
+            }
+          }
+          riwayatVaksin = pProvider.vaccinations.map((e) => {
+            'name': e['name'].toString(),
+            'date': e['date'].toString(),
+            'brand': e['brand']?.toString() ?? '',
+            'batch_number': e['batch_number']?.toString() ?? ''
+          }).toList();
+          riwayatPenyakit = pProvider.diseases.map((e) => {
+            'name': e['name'].toString(),
+            'date': e['date'].toString()
+          }).toList();
+        });
       });
     }
   }
 
+  void _calculateDetailedAge(DateTime birthDateTime) {
+    final now = DateTime.now();
+    if (birthDateTime.isAfter(now)) {
+      age.text = '0';
+      _ageDisplay = '0 hari';
+      return;
+    }
+
+    int years = now.year - birthDateTime.year;
+    int months = now.month - birthDateTime.month;
+    int days = now.day - birthDateTime.day;
+
+    if (days < 0) {
+      final prevMonthLastDay = DateTime(now.year, now.month, 0).day;
+      days += prevMonthLastDay;
+      months--;
+    }
+
+    if (months < 0) {
+      months += 12;
+      years--;
+    }
+
+    final parts = <String>[];
+    if (years > 0) parts.add('$years tahun');
+    if (months > 0) parts.add('$months bulan');
+    if (days > 0 || parts.isEmpty) parts.add('$days hari');
+
+    _ageDisplay = parts.join(' ');
+    age.text = years.toString();
+  }
+
+  @override
+  void dispose() {
+    _otherBreedController.dispose();
+    super.dispose();
+  }
+
   Future<void> save() async {
     if (!form.currentState!.validate()) return;
+    if (_selectedBreedOption == 'Others') {
+      breed.text = _otherBreedController.text.trim();
+    } else if (_selectedBreedOption != null) {
+      breed.text = _selectedBreedOption!;
+    }
+    if (breed.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Silakan pilih ras anabul terlebih dahulu.')),
+      );
+      return;
+    }
     setState(() => isLoading = true);
     
     final ownerId = context.read<AuthProvider>().user!.id;
@@ -127,8 +262,11 @@ class _PetFormScreenState extends State<PetFormScreen> {
     if (savedId != null) {
       // Sync vaccinations
       final petProvider = context.read<PetProvider>();
+      final oldVacNames = petProvider.vaccinations.map((e) => '${e['name']} (${e['date']})').toSet();
+      final oldDisNames = petProvider.diseases.map((e) => '${e['name']} (${e['date']})').toSet();
       await petProvider.clearVaccinations(savedId);
       for (final v in riwayatVaksin) {
+        final key = '${v['name']} (${v['date']})';
         await petProvider.saveVaccination({
           'pet_id': savedId,
           'name': v['name'],
@@ -136,17 +274,18 @@ class _PetFormScreenState extends State<PetFormScreen> {
           'brand': v['brand'],
           'batch_number': v['batch_number'],
           'status': 'Aktif'
-        });
+        }, logActivity: !oldVacNames.contains(key));
       }
       // Sync diseases
       await petProvider.clearDiseases(savedId);
       for (final p in riwayatPenyakit) {
+        final key = '${p['name']} (${p['date']})';
         await petProvider.saveDisease({
           'pet_id': savedId,
           'name': p['name'],
           'date': p['date'],
           'status': 'Sembuh'
-        });
+        }, logActivity: !oldDisNames.contains(key));
       }
     }
 
@@ -157,7 +296,11 @@ class _PetFormScreenState extends State<PetFormScreen> {
   Widget _buildSectionTitle(String title) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F2646))),
+      child: Text(title,
+          style: GoogleFonts.chewy(
+              fontSize: 22,
+              letterSpacing: 0.5,
+              color: const Color(0xFF0F2646))),
     );
   }
 
@@ -179,6 +322,185 @@ class _PetFormScreenState extends State<PetFormScreen> {
           )),
         ),
       ),
+    );
+  }
+
+  Widget _buildBreedRadioChip(
+      String label, String groupValue, Function(String) onSelect) {
+    final isSelected = label == groupValue;
+    return GestureDetector(
+      onTap: () => onSelect(label),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0xFFE6F4F8) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color: isSelected
+                  ? const Color(0xFF45A5C7)
+                  : const Color(0xFFE0E5EC),
+              width: isSelected ? 1.5 : 1.0),
+        ),
+        child: Row(
+          children: [
+            Icon(
+                isSelected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                color: isSelected
+                    ? const Color(0xFF45A5C7)
+                    : const Color(0xFFB0C4D9),
+                size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                    color: isSelected
+                        ? const Color(0xFF45A5C7)
+                        : const Color(0xFF0F2646),
+                    fontSize: 13,
+                    fontWeight:
+                        isSelected ? FontWeight.bold : FontWeight.w500),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBreedRadioGroup() {
+    final breedList =
+        species == 'Anjing' ? _popularDogBreeds : _popularCatBreeds;
+    final allOptions = [...breedList, 'Others'];
+
+    final mid = (allOptions.length / 2).ceil();
+    final leftCol = allOptions.sublist(0, mid);
+    final rightCol = allOptions.sublist(mid);
+
+    final List<Widget> rows = [];
+    for (int i = 0; i < mid; i++) {
+      final item1 = leftCol[i];
+      final item2 = i < rightCol.length ? rightCol[i] : null;
+
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _buildBreedRadioChip(
+                  item1,
+                  _selectedBreedOption ?? '',
+                  (val) {
+                    setState(() {
+                      _selectedBreedOption = val;
+                      if (val != 'Others') {
+                        breed.text = val;
+                      } else {
+                        breed.text = _otherBreedController.text.trim();
+                      }
+                    });
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: item2 != null
+                    ? _buildBreedRadioChip(
+                        item2,
+                        _selectedBreedOption ?? '',
+                        (val) {
+                          setState(() {
+                            _selectedBreedOption = val;
+                            if (val != 'Others') {
+                              breed.text = val;
+                            } else {
+                              breed.text = _otherBreedController.text.trim();
+                            }
+                          });
+                        },
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      );
+      rows.add(const SizedBox(height: 8));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ...rows,
+        if (_selectedBreedOption == 'Others') ...[
+          const SizedBox(height: 6),
+          TextFormField(
+            controller: _otherBreedController,
+            decoration: const InputDecoration(
+              labelText: 'Ketikkan Ras Anabul',
+              hintText: 'Contoh: Beagle, Munchkin, dll.',
+            ),
+            validator: (v) => _selectedBreedOption == 'Others' &&
+                    (v == null || v.trim().isEmpty)
+                ? 'Wajib diisi jika memilih Others'
+                : null,
+            onChanged: (v) => breed.text = v.trim(),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildBloodTypeRadioGroup() {
+    final bloodList =
+        species == 'Anjing' ? _dogBloodTypes : _catBloodTypes;
+
+    final mid = (bloodList.length / 2).ceil();
+    final leftCol = bloodList.sublist(0, mid);
+    final rightCol = bloodList.sublist(mid);
+
+    final List<Widget> rows = [];
+    for (int i = 0; i < mid; i++) {
+      final item1 = leftCol[i];
+      final item2 = i < rightCol.length ? rightCol[i] : null;
+
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _buildBreedRadioChip(
+                  item1,
+                  bloodType,
+                  (val) => setState(() => bloodType = val),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: item2 != null
+                    ? _buildBreedRadioChip(
+                        item2,
+                        bloodType,
+                        (val) => setState(() => bloodType = val),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      );
+      rows.add(const SizedBox(height: 8));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: rows,
     );
   }
 
@@ -314,11 +636,15 @@ class _PetFormScreenState extends State<PetFormScreen> {
                 controller: dateController,
                 readOnly: true,
                 onTap: () async {
+                  final isVaccine = title.toUpperCase().contains('VAKSINASI');
+                  final now = DateTime.now();
+                  final oneYearAgo = DateTime(now.year - 1, now.month, now.day);
                   final date = await showDatePicker(
                     context: context,
-                    initialDate: DateTime.now(),
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime.now(),
+                    initialDate: now,
+                    firstDate: isVaccine ? oneYearAgo : DateTime(2000),
+                    lastDate: now,
+                    helpText: isVaccine ? 'PILIH TANGGAL (1 TAHUN TERAKHIR)' : null,
                   );
                   if (date != null) {
                     final d = date.day.toString().padLeft(2, '0');
@@ -398,7 +724,11 @@ class _PetFormScreenState extends State<PetFormScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(
-          title: Text(widget.pet == null ? 'Tambah hewan' : 'Edit hewan')),
+          title: Text(widget.pet == null ? 'Tambah Anabul' : 'Edit Anabul',
+              style: GoogleFonts.chewy(
+                  fontSize: 22,
+                  letterSpacing: 0.5,
+                  color: const Color(0xFF0F2646)))),
       body: Form(
           key: form,
           child: ListView(padding: const EdgeInsets.all(20), children: [
@@ -459,51 +789,67 @@ class _PetFormScreenState extends State<PetFormScreen> {
               ),
             ),
             
-            _buildSectionTitle('Identitas'),
+            _buildSectionTitle('PAWCARE ID'),
             TextFormField(
                 controller: name,
-                decoration: const InputDecoration(labelText: 'Nama hewan'),
+                decoration: const InputDecoration(labelText: 'PET NAME *'),
                 validator: (v) =>
                     v == null || v.isEmpty ? 'Wajib diisi' : null),
             const SizedBox(height: 14),
-            DropdownButtonFormField(
-                value: species,
-                decoration: const InputDecoration(labelText: 'Jenis'),
-                items: ['Kucing', 'Anjing', 'Kelinci', 'Burung', 'Lainnya']
+            DropdownButtonFormField<String>(
+                value: (species == 'Anjing' || species == 'Kucing') ? species : 'Kucing',
+                decoration: const InputDecoration(labelText: 'JENIS ANABUL *'),
+                items: ['Kucing', 'Anjing']
                     .map((e) => DropdownMenuItem(value: e, child: Text(e)))
                     .toList(),
-                onChanged: (v) => setState(() => species = v!)),
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() {
+                      species = v;
+                      final list = (species == 'Anjing') ? _popularDogBreeds : _popularCatBreeds;
+                      _selectedBreedOption = list.first;
+                      breed.text = list.first;
+                      _otherBreedController.clear();
+                      final validBloodList = (species == 'Anjing') ? _dogBloodTypes : _catBloodTypes;
+                      if (!validBloodList.contains(bloodType)) {
+                        bloodType = 'Masih Rahasia Nih 🤫✨';
+                      }
+                    });
+                  }
+                }),
             const SizedBox(height: 14),
-            TextField(
-                controller: breed,
-                decoration: const InputDecoration(labelText: 'Ras')),
+            const Text('RAS *', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F2646))),
+            const SizedBox(height: 8),
+            _buildBreedRadioGroup(),
             const SizedBox(height: 14),
-            DropdownButtonFormField(
+            DropdownButtonFormField<String>(
                 value: gender,
-                decoration: const InputDecoration(labelText: 'Jenis kelamin'),
-                items: ['Jantan', 'Betina']
-                    .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                    .toList(),
+                decoration: const InputDecoration(labelText: 'JENIS KELAMIN *'),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'Ganteng',
+                    child: Row(
+                      children: [
+                        Icon(Icons.male, color: Color(0xFF1E88E5), size: 20),
+                        SizedBox(width: 8),
+                        Text('Ganteng'),
+                      ],
+                    ),
+                  ),
+                  DropdownMenuItem(
+                    value: 'Cantik',
+                    child: Row(
+                      children: [
+                        Icon(Icons.female, color: Color(0xFFE91E63), size: 20),
+                        SizedBox(width: 8),
+                        Text('Cantik'),
+                      ],
+                    ),
+                  ),
+                ],
                 onChanged: (v) => setState(() => gender = v!)),
             const SizedBox(height: 14),
-            Row(children: [
-              Expanded(
-                  child: TextField(
-                      controller: age,
-                      keyboardType: TextInputType.number,
-                      decoration:
-                          const InputDecoration(labelText: 'Umur (tahun)'))),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: TextField(
-                      controller: weight,
-                      keyboardType: TextInputType.number,
-                      decoration:
-                          const InputDecoration(labelText: 'Berat (kg)')))
-            ]),
-            
-            _buildSectionTitle('Fisik'),
-            TextField(
+            TextFormField(
               controller: tanggalLahir,
               readOnly: true,
               onTap: () async {
@@ -517,33 +863,57 @@ class _PetFormScreenState extends State<PetFormScreen> {
                   final d = date.day.toString().padLeft(2, '0');
                   final m = date.month.toString().padLeft(2, '0');
                   final y = date.year;
-                  tanggalLahir.text = '$d-$m-$y';
+                  setState(() {
+                    tanggalLahir.text = '$d-$m-$y';
+                    _calculateDetailedAge(date);
+                  });
                 }
               },
+              validator: (v) =>
+                  v == null || v.isEmpty ? 'Tanggal lahir wajib dipilih untuk menghitung umur' : null,
               decoration: const InputDecoration(
-                labelText: 'Tanggal Lahir',
+                labelText: 'TANGGAL LAHIR *',
+                hintText: 'Pilih tanggal lahir',
                 suffixIcon: Icon(Icons.calendar_today),
               ),
             ),
             const SizedBox(height: 14),
+            TextFormField(
+              controller: age,
+              readOnly: true,
+              decoration: InputDecoration(
+                labelText: 'UMUR *',
+                hintText: 'Otomatis dihitung dari tanggal lahir',
+                helperText: _ageDisplay.isNotEmpty ? 'Perhitungan: $_ageDisplay' : null,
+                helperStyle: const TextStyle(color: Color(0xFF45A5C7), fontWeight: FontWeight.bold),
+              ),
+              validator: (v) =>
+                  v == null || v.trim().isEmpty ? 'Umur wajib diisi (pilih tanggal lahir)' : null,
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+                controller: weight,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'BERAT BADAN (KG) *',
+                  hintText: 'Contoh: 12.5',
+                  suffixText: 'kg',
+                ),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return 'Berat badan wajib diisi';
+                  final parsed = double.tryParse(v.trim().replaceAll(',', '.'));
+                  if (parsed == null || parsed <= 0) return 'Masukkan berat badan valid';
+                  return null;
+                }),
+            
+            _buildSectionTitle('FISIK'),
             TextField(
               controller: warnaCiri,
-              decoration: const InputDecoration(labelText: 'Warna / Ciri Fisik'),
+              decoration: const InputDecoration(labelText: 'WARNA / CIRI FISIK (OPSIONAL)'),
             ),
             const SizedBox(height: 14),
-            TextField(
-              controller: microchipId,
-              decoration: const InputDecoration(labelText: 'Nomor Microchip (opsional)'),
-            ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
-                value: bloodType,
-                decoration: const InputDecoration(labelText: 'Golongan Darah (opsional)'),
-                items: ['Tidak Tahu', 'DEA 1.1', 'DEA 1.2', 'DEA 3', 'DEA 4', 'DEA 5', 'DEA 7', 'Type A', 'Type B', 'Type AB']
-                    .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                    .toList(),
-                onChanged: (v) => setState(() => bloodType = v!)),
-            const SizedBox(height: 14),
+            const Text('STATUS STERIL', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F2646))),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
@@ -555,30 +925,39 @@ class _PetFormScreenState extends State<PetFormScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: microchipId,
+              decoration: const InputDecoration(labelText: 'NOMOR MICROCHIP (OPSIONAL)'),
+            ),
+            const SizedBox(height: 14),
+            const Text('GOLONGAN DARAH (OPSIONAL)', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F2646))),
+            const SizedBox(height: 8),
+            _buildBloodTypeRadioGroup(),
 
-            _buildSectionTitle('Riwayat'),
+            _buildSectionTitle('PETFOLIO'),
             _buildListField<Map<String, String>>(
-              'Riwayat Vaksinasi', 
+              'RIWAYAT VAKSINASI 1 TAHUN TERAKHIR', 
               riwayatVaksin, 
-              () => _showAddMapDialog('Riwayat Vaksinasi', (val) => setState(() => riwayatVaksin.add(val))), 
+              () => _showAddMapDialog('RIWAYAT VAKSINASI 1 TAHUN TERAKHIR', (val) => setState(() => riwayatVaksin.add(val))), 
               (idx) => setState(() => riwayatVaksin.removeAt(idx)), 
               (item) => '${item['name']} (${item['date']})',
-              onEdit: (idx) => _showAddMapDialog('Riwayat Vaksinasi', (val) => setState(() => riwayatVaksin[idx] = val), initialValue: riwayatVaksin[idx])
+              onEdit: (idx) => _showAddMapDialog('RIWAYAT VAKSINASI 1 TAHUN TERAKHIR', (val) => setState(() => riwayatVaksin[idx] = val), initialValue: riwayatVaksin[idx])
             ),
             const SizedBox(height: 16),
             _buildListField<String>(
-              'Alergi', 
+              'ALERGI', 
               alergi, 
-              () => _showAddItemDialog('Alergi', (val) => setState(() => alergi.add(val))), 
+              () => _showAddItemDialog('ALERGI', (val) => setState(() => alergi.add(val))), 
               (idx) => setState(() => alergi.removeAt(idx)), 
               (item) => item,
-              onEdit: (idx) => _showAddItemDialog('Alergi', (val) => setState(() => alergi[idx] = val), initialValue: alergi[idx])
+              onEdit: (idx) => _showAddItemDialog('ALERGI', (val) => setState(() => alergi[idx] = val), initialValue: alergi[idx])
             ),
             const SizedBox(height: 16),
             _buildListField<Map<String, String>>(
-              'Riwayat Penyakit', 
+              'RIWAYAT PENYAKIT', 
               riwayatPenyakit, 
-              () => _showAddMapDialog('Riwayat Penyakit', (val) => setState(() => riwayatPenyakit.add(val))), 
+              () => _showAddMapDialog('RIWAYAT PENYAKIT', (val) => setState(() => riwayatPenyakit.add(val))), 
               (idx) => setState(() => riwayatPenyakit.removeAt(idx)), 
               (item) => '${item['name']} (${item['date']})',
               onEdit: (idx) => _showAddMapDialog('Riwayat Penyakit', (val) => setState(() => riwayatPenyakit[idx] = val), initialValue: riwayatPenyakit[idx])

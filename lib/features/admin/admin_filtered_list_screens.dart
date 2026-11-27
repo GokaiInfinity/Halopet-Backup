@@ -41,7 +41,11 @@ class AdminFilteredPatientsScreen extends StatelessWidget {
               itemBuilder: (context, index) {
                 final patient = patients[index];
                 final name = patient['name'] ?? 'Unknown';
-                final breed = patient['breed'] ?? patient['species'] ?? 'Unknown';
+                final species = patient['species']?.toString().trim() ?? '';
+                final breed = patient['breed']?.toString().trim() ?? '';
+                final displayBreed = (species.isNotEmpty && breed.isNotEmpty)
+                    ? '$species • $breed'
+                    : (species.isNotEmpty ? species : (breed.isNotEmpty ? breed : 'Unknown'));
                 final owner = patient['owner_name'] ?? 'Unknown';
 
                 return Container(
@@ -57,7 +61,12 @@ class AdminFilteredPatientsScreen extends StatelessWidget {
                       CircleAvatar(
                         radius: 25,
                         backgroundColor: const Color(0xFFE6F0F9),
-                        child: Icon(Icons.pets, color: Colors.blue),
+                        child: Icon(
+                            species.toLowerCase().contains('anjing') ||
+                                    species.toLowerCase().contains('dog')
+                                ? Icons.pets
+                                : Icons.catching_pokemon,
+                            color: Colors.blue),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -70,7 +79,7 @@ class AdminFilteredPatientsScreen extends StatelessWidget {
                                     fontSize: 16,
                                     color: Color(0xFF0F2646))),
                             const SizedBox(height: 4),
-                            Text(breed,
+                            Text(displayBreed,
                                 style: const TextStyle(
                                     color: Color(0xFF7A93AA), fontSize: 12)),
                             const SizedBox(height: 2),

@@ -1,17 +1,11 @@
 import 'dart:io';
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../../app/routes.dart';
-import '../../../app/theme.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/role_scaffolds.dart';
-import '../../../database/database_helper.dart';
 import '../../../providers/auth_provider.dart';
-import '../../../providers/consultation_provider.dart';
-import '../../../providers/doctor_provider.dart';
 import '../../../providers/pet_provider.dart';
 
 class PetListScreen extends StatefulWidget {
@@ -21,6 +15,39 @@ class PetListScreen extends StatefulWidget {
 }
 
 class _PetListScreenState extends State<PetListScreen> {
+  String _formatAge(Map<String, Object?> p) {
+    final tgl = p['tanggal_lahir']?.toString() ?? '';
+    if (tgl.isNotEmpty) {
+      try {
+        final parts = tgl.split('-');
+        if (parts.length == 3) {
+          final birthDateTime = DateTime(int.parse(parts[2]), int.parse(parts[1]), int.parse(parts[0]));
+          final now = DateTime.now();
+          if (birthDateTime.isAfter(now)) return '0 tahun 0 bulan 0 hari';
+
+          int years = now.year - birthDateTime.year;
+          int months = now.month - birthDateTime.month;
+          int days = now.day - birthDateTime.day;
+
+          if (days < 0) {
+            final prevMonthLastDay = DateTime(now.year, now.month, 0).day;
+            days += prevMonthLastDay;
+            months--;
+          }
+          if (months < 0) {
+            months += 12;
+            years--;
+          }
+
+          return '$years tahun $months bulan $days hari';
+        }
+      } catch (e) {
+        // fallback
+      }
+    }
+    final rawAge = p['age']?.toString() ?? '0';
+    return '$rawAge tahun 0 bulan 0 hari';
+  }
   @override
   void initState() {
     super.initState();
@@ -34,11 +61,11 @@ class _PetListScreenState extends State<PetListScreen> {
     final p = context.watch<PetProvider>();
     final ownerId = context.read<AuthProvider>().user!.id;
     return OwnerScaffold(
-      title: 'Daftar Hewan',
+      title: 'Daftar Anabul',
       index: 1,
       actions: [
         IconButton(
-          onPressed: () {},
+          onPressed: () => Navigator.pushNamed(context, AppRoutes.ownerNotifications),
           icon: const Icon(Icons.notifications_outlined,
               color: Color(0xFF0F2646)),
         ),
@@ -52,14 +79,14 @@ class _PetListScreenState extends State<PetListScreen> {
                   children: [
                     if (p.pets.isEmpty)
                       const EmptyState(
-                          title: 'Belum ada hewan',
+                          title: 'Belum ada anabul',
                           message:
-                              'Tambahkan data hewan agar dapat membuat konsultasi.',
+                              'Tambahkan data anabul agar dapat membuat konsultasi.',
                           icon: Icons.pets)
                     else
                       ...p.pets.map((pet) => _buildPetCard(context, pet)),
                     const SizedBox(height: 16),
-                    _buildAddButton(context, ownerId),
+                    _buildAddButton(ownerId),
                     const SizedBox(height: 24),
                     _buildBannerCard(),
                   ],
@@ -68,7 +95,7 @@ class _PetListScreenState extends State<PetListScreen> {
   }
 
   Widget _buildPetCard(BuildContext context, Map<String, Object?> pet) {
-    final isMale = (pet['gender'] == 'Jantan');
+    final isMale = ('${pet['gender']}'.toLowerCase() != 'betina' && '${pet['gender']}'.toLowerCase() != 'cantik');
     final petPhoto = pet['photo']?.toString() ?? '';
     return GestureDetector(
       onTap: () =>
@@ -107,14 +134,14 @@ class _PetListScreenState extends State<PetListScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('${pet['name']}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                          color: Color(0xFF0F2646))),
+                      style: GoogleFonts.chewy(
+                          fontSize: 20,
+                          letterSpacing: 0.5,
+                          color: const Color(0xFF0F2646))),
                   Text('${pet['breed']}',
                       style: const TextStyle(
                           color: Color(0xFF7A93AA), fontSize: 12)),
-                  Text('${pet['age']} Tahun',
+                  Text(_formatAge(pet),
                       style: const TextStyle(
                           color: Color(0xFF7A93AA), fontSize: 12)),
                 ],
@@ -127,7 +154,7 @@ class _PetListScreenState extends State<PetListScreen> {
             ),
             IconButton(
               icon: const Icon(Icons.delete_outline, color: Colors.red),
-              onPressed: () => _showDeleteDialog(context, pet),
+              onPressed: () => _showDeleteDialog(pet),
             ),
           ],
         ),
@@ -135,7 +162,7 @@ class _PetListScreenState extends State<PetListScreen> {
     );
   }
 
-  Widget _buildAddButton(BuildContext context, int ownerId) {
+  Widget _buildAddButton(int ownerId) {
     return GestureDetector(
       onTap: () async {
         await Navigator.pushNamed(context, AppRoutes.petAdd);
@@ -156,18 +183,18 @@ class _PetListScreenState extends State<PetListScreen> {
         // To approximate dashed, we can use an outline border but let's just keep it simple outlined
         child: CustomPaint(
           painter: _DashedBorderPainter(),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.add, color: Color(0xFF45A5C7)),
-                SizedBox(width: 8),
-                Text('Tambah Hewan',
-                    style: TextStyle(
-                        color: Color(0xFF45A5C7),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14)),
+                const Icon(Icons.add, color: Color(0xFF45A5C7)),
+                const SizedBox(width: 8),
+                Text('Tambah Anabul',
+                    style: GoogleFonts.chewy(
+                        color: const Color(0xFF45A5C7),
+                        fontSize: 16,
+                        letterSpacing: 0.5)),
               ],
             ),
           ),
@@ -196,18 +223,18 @@ class _PetListScreenState extends State<PetListScreen> {
                 child: const Icon(Icons.pets, color: Color(0xFF45A5C7)),
               ),
               const SizedBox(width: 16),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Kelola semua hewan',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F2646),
-                            fontSize: 14)),
-                    SizedBox(height: 8),
-                    Text(
-                        'Tambah profil, lengkapi rekam medis, dan pantau kesehatan setiap hewan.',
+                    Text('Kelola semua anabul',
+                        style: GoogleFonts.chewy(
+                            fontSize: 16,
+                            letterSpacing: 0.5,
+                            color: const Color(0xFF0F2646))),
+                    const SizedBox(height: 8),
+                    const Text(
+                        'Tambah profil, lengkapi rekam medis, dan pantau kesehatan setiap anabul.',
                         style:
                             TextStyle(color: Color(0xFF7A93AA), fontSize: 12)),
                   ],
@@ -225,11 +252,13 @@ class _PetListScreenState extends State<PetListScreen> {
       ),
     );
   }
-  void _showDeleteDialog(BuildContext context, Map<String, dynamic> pet) {
+  void _showDeleteDialog(Map<String, dynamic> pet) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Hewan'),
+        title: Text('Hapus Anabul',
+            style: GoogleFonts.chewy(
+                fontSize: 18, color: const Color(0xFF0F2646))),
         content: Text('Apakah Anda yakin ingin menghapus ${pet['name']}?'),
         actions: [
           TextButton(
@@ -239,11 +268,23 @@ class _PetListScreenState extends State<PetListScreen> {
           TextButton(
             onPressed: () async {
               Navigator.pop(ctx);
-              final ownerId = context.read<AuthProvider>().user!.id;
-              await context.read<PetProvider>().remove(pet['id'] as int, ownerId);
-              if (mounted) {
+              try {
+                final ownerId = context.read<AuthProvider>().user!.id;
+                await context.read<PetProvider>().remove(pet['id'] as int, ownerId);
+                if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Hewan berhasil dihapus')),
+                  const SnackBar(
+                    content: Text('Data anabul berhasil dihapus'),
+                    backgroundColor: Color(0xFF2E7D32),
+                  ),
+                );
+              } catch (e) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Gagal menghapus anabul: $e'),
+                    backgroundColor: Colors.red,
+                  ),
                 );
               }
             },

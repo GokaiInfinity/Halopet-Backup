@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../features/admin/admin_screens.dart';
 import '../features/auth/auth_screens.dart';
@@ -19,10 +20,11 @@ import '../features/owner/telemedicine_flow_screens.dart';
 import '../features/owner/review_form_screen.dart';
 import '../features/owner/help_center_screen.dart';
 import '../features/profile/screens/edit_profile_screen.dart';
+import '../features/profile/screens/user_activity_log_screen.dart';
+import '../features/profile/screens/change_password_screen.dart';
 import '../features/doctor/doctor_notification_settings_screen.dart';
 import '../features/doctor/doctor_daily_schedule_screen.dart';
 import '../features/doctor/doctor_add_schedule_screen.dart';
-import '../features/admin/admin_inventory_screens.dart';
 import '../features/admin/admin_consultations_screen.dart';
 import '../features/admin/admin_filtered_list_screens.dart';
 import '../features/admin/admin_tickets_screen.dart';
@@ -40,6 +42,14 @@ class HaloPetApp extends StatelessWidget {
       title: 'HaloPet',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      builder: (context, child) {
+        return DefaultTextStyle(
+          style: GoogleFonts.chewy(
+            color: const Color(0xFF24324A),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
@@ -66,8 +76,14 @@ class HaloPetApp extends StatelessWidget {
             return _page(const AuthChoiceScreen());
           case AppRoutes.login:
             return _page(const LoginScreen());
+          case AppRoutes.registerRole:
+            return _page(const RegisterScreen());
           case AppRoutes.register:
             return _page(const RegisterScreen());
+          case AppRoutes.doctorRegister:
+            return _page(const DoctorRegisterScreen());
+          case AppRoutes.adminRegister:
+            return _page(const AdminRegisterScreen());
           case AppRoutes.forgot:
             return _page(const ForgotPasswordScreen());
           case AppRoutes.otp:
@@ -77,12 +93,18 @@ class HaloPetApp extends StatelessWidget {
             final sentOtpArgs = argsMap?['sentOtp'] as String? ?? '';
             final nameArgs = argsMap?['name'] as String? ?? '';
             final passwordArgs = argsMap?['password'] as String? ?? '';
+            final roleArgs = argsMap?['role'] as String? ?? 'owner';
+            final doctorDataArgs = argsMap?['doctorData'] as Map<String, dynamic>?;
+            final adminDataArgs = argsMap?['adminData'] as Map<String, dynamic>?;
             return _page(OtpScreen(
               email: emailArgs,
               phone: phoneArgs,
               sentOtp: sentOtpArgs,
               name: nameArgs,
               password: passwordArgs,
+              role: roleArgs,
+              doctorData: doctorDataArgs,
+              adminData: adminDataArgs,
             ));
           case AppRoutes.resetPassword:
             return _page(const ResetPasswordScreen());
@@ -172,8 +194,16 @@ class HaloPetApp extends StatelessWidget {
             return _page(const OwnerMedicalRecordsScreen());
           case AppRoutes.ownerProfile:
             return _page(const OwnerProfileScreen());
+          case AppRoutes.ownerProfileDetail:
+            return _page(const OwnerProfileDetailScreen());
           case AppRoutes.editProfile:
             return _page(const EditProfileScreen());
+          case AppRoutes.userActivityLog:
+            return _page(const UserActivityLogScreen());
+          case AppRoutes.changePassword:
+            return _page(const ChangePasswordScreen());
+          case AppRoutes.ownerNotifications:
+            return _page(const OwnerNotificationScreen());
           case AppRoutes.notificationSettings:
             return _page(const NotificationSettingsScreen());
           case AppRoutes.doctorHome:
@@ -193,11 +223,17 @@ class HaloPetApp extends StatelessWidget {
             final args = settings.arguments as Map<String, dynamic>? ?? {};
             return _page(DoctorPatientDetailScreen(patient: args));
           case AppRoutes.doctorMedicalHistory:
-            return _page(const DoctorMedicalHistoryScreen());
+            final args = settings.arguments as Map<String, dynamic>?;
+            return _page(DoctorMedicalHistoryScreen(args: args));
           case AppRoutes.doctorMedicalNotes:
-            return _page(const DoctorMedicalNotesScreen());
+            final args = settings.arguments as Map<String, dynamic>?;
+            return _page(DoctorMedicalNotesScreen(
+              petId: args?['pet_id'] as int?,
+              petName: args?['pet_name'] as String?,
+            ));
           case AppRoutes.doctorAddNote:
-            return _page(const DoctorAddNoteScreen());
+            final args = settings.arguments as Map<String, dynamic>?;
+            return _page(DoctorAddNoteScreen(args: args));
           case AppRoutes.doctorConsultationResultForm:
             final args = settings.arguments as Map<String, dynamic>? ?? {};
             return _page(DoctorConsultationResultFormScreen(args: args));
@@ -232,14 +268,12 @@ class HaloPetApp extends StatelessWidget {
             return _page(const AdminPatientDetailScreen());
           case AppRoutes.adminDoctors:
             return _page(const AdminDoctorManagementScreen());
+          case AppRoutes.adminDoctorDetail:
+            return _page(AdminDoctorDetailScreen(doctor: args as Map<String, dynamic>));
           case AppRoutes.adminFilteredDoctors:
             return _page(const AdminFilteredDoctorsScreen());
           case AppRoutes.adminAddDoctor:
-            return _page(const AdminAddDoctorScreen());
-          case AppRoutes.adminServices:
-            return _page(const AdminServiceManagementScreen());
-          case AppRoutes.adminServiceCategories:
-            return _page(const AdminServiceCategoryScreen());
+            return _page(const DoctorRegisterScreen(isAdminAdd: true));
           case AppRoutes.adminMedicines:
             return _page(const AdminMedicineManagementScreen());
           case AppRoutes.adminAddMedicine:
@@ -266,6 +300,10 @@ class HaloPetApp extends StatelessWidget {
             return _page(const AdminNotificationSettingsScreen());
           case AppRoutes.adminUsers:
             return _page(const AdminUserAccessScreen());
+          case AppRoutes.adminUserDetail:
+            return _page(AdminUserDetailScreen(adminUser: args as Map<String, dynamic>));
+          case AppRoutes.adminOwnerDetail:
+            return _page(AdminOwnerDetailScreen(owner: args as Map<String, dynamic>));
           default:
             return _page(const NotFoundScreen());
         }

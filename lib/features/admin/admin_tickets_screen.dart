@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import '../../providers/consultation_provider.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/role_scaffolds.dart';
-import 'admin_screens.dart';
 
 class AdminTicketsScreen extends StatefulWidget {
   const AdminTicketsScreen({super.key});
@@ -77,7 +76,7 @@ class _AdminTicketsScreenState extends State<AdminTicketsScreen> {
   Widget build(BuildContext context) {
     return AdminScaffold(
       title: 'Tiket Bantuan',
-      index: 4, // Adjust this index as needed for your bottom navigation
+      index: 5, // Adjust this index as needed for your bottom navigation
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _tickets.isEmpty

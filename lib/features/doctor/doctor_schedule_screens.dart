@@ -4,7 +4,6 @@ import '../../providers/auth_provider.dart';
 import '../../database/database_helper.dart';
 
 import '../../app/routes.dart';
-import '../../core/widgets/role_scaffolds.dart';
 
 // ==== MOCKUP 10: JADWAL SAYA ====
 class DoctorScheduleScreen extends StatefulWidget {
@@ -15,7 +14,7 @@ class DoctorScheduleScreen extends StatefulWidget {
 }
 
 class _DoctorScheduleScreenState extends State<DoctorScheduleScreen> {
-  DateTime _selectedDate = DateTime(2026, 7, 20); // Sync to DB dummy date
+  DateTime _selectedDate = DateTime.now();
   List<Map<String, dynamic>> _allEvents = [];
   bool _isLoading = true;
 
@@ -30,7 +29,8 @@ class _DoctorScheduleScreenState extends State<DoctorScheduleScreen> {
     if (userId != null) {
       final doctor = await DatabaseHelper.instance.getDoctorByUser(userId);
       if (doctor != null) {
-        final events = await DatabaseHelper.instance.getDoctorCalendarEvents(doctor['id'] as int);
+        final docId = doctor['id'] as int;
+        final events = await DatabaseHelper.instance.getDoctorCalendarEvents(docId);
         if (mounted) {
           setState(() {
             _allEvents = events;
@@ -87,13 +87,747 @@ class _DoctorScheduleScreenState extends State<DoctorScheduleScreen> {
     return _allEvents.where((e) => e['date'] == dateString).toList();
   }
 
-  void _showDailyDetails(BuildContext context, DateTime date, List<Map<String, dynamic>> rawData) {
+  void _showManageDaySchedulesModal(DateTime date, List<Map<String, dynamic>> rawData, {int? initialSelectedId}) {
     if (rawData.isEmpty) return;
 
-    Navigator.pushNamed(context, AppRoutes.doctorDailySchedule, arguments: {
-      'date': date,
-      'rawData': rawData,
-    });
+    final Map<int, Map<String, dynamic>> uniqueSchedules = {};
+    for (var item in rawData) {
+      final sId = (item['id'] ?? item['schedule_id']) as int?;
+      if (sId != null && !uniqueSchedules.containsKey(sId)) {
+        uniqueSchedules[sId] = item;
+      }
+    }
+
+    final scheduleList = uniqueSchedules.values.toList()
+      ..sort((a, b) => (a['time']?.toString() ?? '').compareTo(b['time']?.toString() ?? ''));
+
+    final Set<int> selectedIds = {};
+    if (initialSelectedId != null) {
+      final match = scheduleList.where((s) => (s['id'] ?? s['schedule_id']) == initialSelectedId);
+      if (match.isNotEmpty && match.first['pet'] == 'Tersedia') {
+        selectedIds.add(initialSelectedId);
+      }
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) {
+          final availableSchedules = scheduleList.where((s) => s['pet'] == 'Tersedia').toList();
+          final allAvailableSelected = availableSchedules.isNotEmpty &&
+              availableSchedules.every((s) => selectedIds.contains((s['id'] ?? s['schedule_id']) as int));
+
+          return Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.85,
+            ),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Drag Handle
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(top: 12, bottom: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE0E5EC),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+
+                // Header
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Kelola Jadwal Praktik',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F2646),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _formatDate(date),
+                            style: const TextStyle(fontSize: 13, color: Color(0xFF7A93AA)),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.grey),
+                        onPressed: () => Navigator.pop(modalCtx),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+
+                // Select All Bar (if available schedules exist)
+                if (availableSchedules.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                    color: const Color(0xFFF8FAFC),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        InkWell(
+                          onTap: () {
+                            setModalState(() {
+                              if (allAvailableSelected) {
+                                selectedIds.clear();
+                              } else {
+                                for (var s in availableSchedules) {
+                                  final id = (s['id'] ?? s['schedule_id']) as int?;
+                                  if (id != null) selectedIds.add(id);
+                                }
+                              }
+                            });
+                          },
+                          child: Row(
+                            children: [
+                              Checkbox(
+                                value: allAvailableSelected,
+                                onChanged: (val) {
+                                  setModalState(() {
+                                    if (val == true) {
+                                      for (var s in availableSchedules) {
+                                        final id = (s['id'] ?? s['schedule_id']) as int?;
+                                        if (id != null) selectedIds.add(id);
+                                      }
+                                    } else {
+                                      selectedIds.clear();
+                                    }
+                                  });
+                                },
+                              ),
+                              const Text(
+                                'Pilih Semua Jadwal Tersedia',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: Color(0xFF0F2646),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (selectedIds.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade50,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${selectedIds.length} dipilih',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.red.shade700,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                // List of Schedules
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    itemCount: scheduleList.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (ctx, idx) {
+                      final s = scheduleList[idx];
+                      final sId = (s['id'] ?? s['schedule_id']) as int;
+                      final isBooked = s['pet'] != 'Tersedia';
+                      final isSelected = selectedIds.contains(sId);
+                      final timeStr = DatabaseHelper.formatToTimeRange(s['time']?.toString() ?? '-');
+
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: isBooked
+                              ? const Color(0xFFF1F8FA)
+                              : (isSelected ? const Color(0xFFFFF0F1) : const Color(0xFFF8FAFC)),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected
+                                ? Colors.red.shade300
+                                : (isBooked ? const Color(0xFFB4E3EE) : const Color(0xFFE2E8F0)),
+                            width: isSelected ? 1.5 : 1.0,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            if (!isBooked)
+                              Checkbox(
+                                value: isSelected,
+                                activeColor: Colors.red,
+                                onChanged: (val) {
+                                  setModalState(() {
+                                    if (val == true) {
+                                      selectedIds.add(sId);
+                                    } else {
+                                      selectedIds.remove(sId);
+                                    }
+                                  });
+                                },
+                              )
+                            else
+                              const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: Icon(Icons.lock_outline, color: Color(0xFF45A5C7), size: 20),
+                              ),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.access_time_rounded, size: 18, color: Color(0xFF7A93AA)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Pukul $timeStr WIB',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                      color: Color(0xFF0F2646),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    isBooked
+                                        ? 'Pasien: ${s['pet']} (${s['type'] ?? 'Konsultasi'})'
+                                        : 'Status: Tersedia untuk Pasien',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: isBooked ? const Color(0xFF2E7D32) : const Color(0xFF7A93AA),
+                                      fontWeight: isBooked ? FontWeight.w600 : FontWeight.normal,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (!isBooked)
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                                tooltip: 'Hapus Jadwal Ini',
+                                onPressed: () async {
+                                  final confirm = await showDialog<bool>(
+                                    context: context,
+                                    builder: (c) => AlertDialog(
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                      title: const Text('Hapus Jadwal?'),
+                                      content: Text('Hapus jadwal pukul $timeStr pada ${_formatDate(date)}?'),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(c, false),
+                                          child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+                                        ),
+                                        ElevatedButton(
+                                          onPressed: () => Navigator.pop(c, true),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: Colors.red,
+                                            minimumSize: Size.zero,
+                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                          ),
+                                          child: const Text('Hapus', style: TextStyle(color: Colors.white)),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+
+                                  if (confirm == true) {
+                                    await DatabaseHelper.instance.deleteSchedule(sId);
+                                    if (modalCtx.mounted) Navigator.pop(modalCtx);
+                                    _loadData();
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Jadwal berhasil dihapus!'),
+                                          backgroundColor: Colors.red,
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+
+                // Bottom Action Bar
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: selectedIds.isNotEmpty
+                      ? ElevatedButton.icon(
+                          onPressed: () async {
+                            final count = selectedIds.length;
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (c) => AlertDialog(
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                title: const Row(
+                                  children: [
+                                    Icon(Icons.warning_amber_rounded, color: Colors.red),
+                                    SizedBox(width: 8),
+                                    Text('Hapus Jadwal Sekaligus?'),
+                                  ],
+                                ),
+                                content: Text(
+                                  'Apakah Anda yakin ingin menghapus $count jadwal terpilih pada tanggal ${_formatDate(date)}?\n\nJadwal yang dihapus tidak dapat dipulihkan.',
+                                  style: const TextStyle(fontSize: 13.5, color: Color(0xFF4A6572)),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(c, false),
+                                    child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () => Navigator.pop(c, true),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.red,
+                                      minimumSize: Size.zero,
+                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                    ),
+                                    child: Text(
+                                      'Ya, Hapus $count Jadwal',
+                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+
+                            if (confirm == true) {
+                              await DatabaseHelper.instance.deleteMultipleSchedules(selectedIds.toList());
+                              if (modalCtx.mounted) Navigator.pop(modalCtx);
+                              _loadData();
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Berhasil menghapus $count jadwal sekaligus!'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                          icon: const Icon(Icons.delete_sweep, color: Colors.white),
+                          label: Text(
+                            'Hapus (${selectedIds.length}) Jadwal Sekaligus',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.white),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            minimumSize: const Size(double.infinity, 48),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            elevation: 0,
+                          ),
+                        )
+                      : OutlinedButton.icon(
+                          onPressed: () => Navigator.pop(modalCtx),
+                          icon: const Icon(Icons.check, size: 18),
+                          label: const Text('Tutup', style: TextStyle(fontWeight: FontWeight.bold)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF0F2646),
+                            minimumSize: const Size(double.infinity, 48),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showBatchDeleteModal() {
+    final monthStr = _selectedDate.month.toString().padLeft(2, '0');
+    final yearStr = _selectedDate.year.toString();
+
+    // Filter available schedules in this month
+    final availableThisMonth = _allEvents.where((e) {
+      final d = e['date']?.toString() ?? '';
+      final isAvailable = e['pet'] == 'Tersedia';
+      return isAvailable && d.startsWith('$yearStr-$monthStr');
+    }).toList();
+
+    // Group by date
+    final Map<String, List<Map<String, dynamic>>> groupedByDate = {};
+    for (var s in availableThisMonth) {
+      final d = s['date']?.toString() ?? '';
+      groupedByDate.putIfAbsent(d, () => []).add(s);
+    }
+
+    final sortedDates = groupedByDate.keys.toList()..sort();
+    final Set<int> selectedIds = {};
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) {
+          final totalAvailableCount = availableThisMonth.length;
+          final isAllSelected = totalAvailableCount > 0 && selectedIds.length == totalAvailableCount;
+
+          return Container(
+            height: MediaQuery.of(context).size.height * 0.85,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              children: [
+                // Drag Handle
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(top: 12, bottom: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE0E5EC),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+
+                // Header
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Hapus Banyak Jadwal',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F2646),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Periode: ${_formatMonthYear(_selectedDate)} (Total $totalAvailableCount Jadwal Tersedia)',
+                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF7A93AA)),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.grey),
+                        onPressed: () => Navigator.pop(modalCtx),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+
+                // Select All Bar
+                if (totalAvailableCount > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    color: const Color(0xFFF8FAFC),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        InkWell(
+                          onTap: () {
+                            setModalState(() {
+                              if (isAllSelected) {
+                                selectedIds.clear();
+                              } else {
+                                for (var s in availableThisMonth) {
+                                  final id = (s['id'] ?? s['schedule_id']) as int?;
+                                  if (id != null) selectedIds.add(id);
+                                }
+                              }
+                            });
+                          },
+                          child: Row(
+                            children: [
+                              Checkbox(
+                                value: isAllSelected,
+                                onChanged: (val) {
+                                  setModalState(() {
+                                    if (val == true) {
+                                      for (var s in availableThisMonth) {
+                                        final id = (s['id'] ?? s['schedule_id']) as int?;
+                                        if (id != null) selectedIds.add(id);
+                                      }
+                                    } else {
+                                      selectedIds.clear();
+                                    }
+                                  });
+                                },
+                              ),
+                              const Text(
+                                'Pilih Semua Jadwal Bulan Ini',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: Color(0xFF0F2646),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (selectedIds.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade50,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${selectedIds.length} Terpilih',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.red.shade700,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                // List of Schedules Grouped by Date
+                Expanded(
+                  child: totalAvailableCount == 0
+                      ? const Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.event_busy, size: 48, color: Colors.grey),
+                              SizedBox(height: 12),
+                              Text(
+                                'Tidak ada jadwal tersedia untuk dihapus\npada bulan ini.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: Colors.grey, fontSize: 14),
+                              ),
+                            ],
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                          itemCount: sortedDates.length,
+                          itemBuilder: (ctx, idx) {
+                            final dateKey = sortedDates[idx];
+                            final schedulesOnDate = groupedByDate[dateKey] ?? [];
+                            final dateObj = DateTime.tryParse(dateKey) ?? _selectedDate;
+                            
+                            final allDateSelected = schedulesOnDate.every(
+                                (s) => selectedIds.contains((s['id'] ?? s['schedule_id']) as int));
+
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  // Date Header with Select Date All Checkbox
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFFF1F8FA),
+                                      borderRadius: BorderRadius.vertical(top: Radius.circular(13)),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Checkbox(
+                                              value: allDateSelected,
+                                              onChanged: (val) {
+                                                setModalState(() {
+                                                  if (val == true) {
+                                                    for (var s in schedulesOnDate) {
+                                                      final id = (s['id'] ?? s['schedule_id']) as int?;
+                                                      if (id != null) selectedIds.add(id);
+                                                    }
+                                                  } else {
+                                                    for (var s in schedulesOnDate) {
+                                                      final id = (s['id'] ?? s['schedule_id']) as int?;
+                                                      if (id != null) selectedIds.remove(id);
+                                                    }
+                                                  }
+                                                });
+                                              },
+                                            ),
+                                            Text(
+                                              _formatDate(dateObj),
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 13,
+                                                color: Color(0xFF0F2646),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        Text(
+                                          '${schedulesOnDate.length} slot',
+                                          style: const TextStyle(fontSize: 11, color: Color(0xFF7A93AA)),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+
+                                  // List of slots on this date
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    child: Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: schedulesOnDate.map((s) {
+                                        final sId = (s['id'] ?? s['schedule_id']) as int;
+                                        final isSel = selectedIds.contains(sId);
+                                        final timeStr = DatabaseHelper.formatToTimeRange(s['time']?.toString() ?? '-');
+
+                                        return FilterChip(
+                                          selected: isSel,
+                                          label: Text(
+                                            timeStr,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              color: isSel ? Colors.red.shade900 : const Color(0xFF0F2646),
+                                            ),
+                                          ),
+                                          selectedColor: Colors.red.shade100,
+                                          backgroundColor: const Color(0xFFF8FAFC),
+                                          side: BorderSide(
+                                            color: isSel ? Colors.red.shade400 : const Color(0xFFCBD5E1),
+                                          ),
+                                          checkmarkColor: Colors.red,
+                                          onSelected: (selected) {
+                                            setModalState(() {
+                                              if (selected) {
+                                                selectedIds.add(sId);
+                                              } else {
+                                                selectedIds.remove(sId);
+                                              }
+                                            });
+                                          },
+                                        );
+                                      }).toList(),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+
+                // Bottom Action Button
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: selectedIds.isNotEmpty
+                      ? ElevatedButton.icon(
+                          onPressed: () async {
+                            final count = selectedIds.length;
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (c) => AlertDialog(
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                title: const Row(
+                                  children: [
+                                    Icon(Icons.warning_amber_rounded, color: Colors.red),
+                                    SizedBox(width: 8),
+                                    Text('Hapus Jadwal Sekaligus?'),
+                                  ],
+                                ),
+                                content: Text(
+                                  'Apakah Anda yakin ingin menghapus $count jadwal yang dipilih?\n\nSemua jadwal ini akan dihapus permanen dari kalender.',
+                                  style: const TextStyle(fontSize: 13.5, color: Color(0xFF4A6572)),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(c, false),
+                                    child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () => Navigator.pop(c, true),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.red,
+                                      minimumSize: Size.zero,
+                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                    ),
+                                    child: Text(
+                                      'Ya, Hapus $count Jadwal',
+                                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+
+                            if (confirm == true) {
+                              await DatabaseHelper.instance.deleteMultipleSchedules(selectedIds.toList());
+                              if (modalCtx.mounted) Navigator.pop(modalCtx);
+                              _loadData();
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Berhasil menghapus $count jadwal sekaligus!'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                          icon: const Icon(Icons.delete_sweep, color: Colors.white),
+                          label: Text(
+                            'Hapus (${selectedIds.length}) Jadwal Terpilih',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.white),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            minimumSize: const Size(double.infinity, 48),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            elevation: 0,
+                          ),
+                        )
+                      : OutlinedButton(
+                          onPressed: () => Navigator.pop(modalCtx),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(double.infinity, 48),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text('Tutup', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Widget _buildMonthlyCalendarView(
@@ -169,118 +903,110 @@ class _DoctorScheduleScreenState extends State<DoctorScheduleScreen> {
                     groupedData.putIfAbsent(sId, () => []).add(data);
                   }
 
-                  return Container(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: const Color(0xFFF0F4F8)),
-                      color: isToday ? const Color(0xFFE3F2FD) : Colors.white,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(4),
-                          child: Center(
-                            child: Text(
-                              '${date.day}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: isToday 
-                                    ? Colors.blue 
-                                    : (isCurrentMonth ? const Color(0xFF0F2646) : const Color(0xFFB0C4D9)),
+                  return InkWell(
+                    onTap: () {
+                      if (rawData.isNotEmpty) {
+                        _showManageDaySchedulesModal(date, rawData);
+                      }
+                    },
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: const Color(0xFFF0F4F8)),
+                        color: isToday ? const Color(0xFFE3F2FD) : Colors.white,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Center(
+                              child: Text(
+                                '${date.day}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: isToday 
+                                      ? Colors.blue 
+                                      : (isCurrentMonth ? const Color(0xFF0F2646) : const Color(0xFFB0C4D9)),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        Expanded(
-                          child: ListView(
-                            physics: const NeverScrollableScrollPhysics(),
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
-                            children: groupedData.values.take(3).map((scheduleList) {
-                              final data = scheduleList.first;
-                              final isBooked = scheduleList.any((s) => s['pet'] != 'Tersedia');
-                              final bookingCount = isBooked ? scheduleList.where((s) => s['pet'] != 'Tersedia').length : 0;
-                              final isCompleted = isBooked && scheduleList.where((s) => s['pet'] != 'Tersedia').every((s) {
-                                final st = (s['status'] as String?)?.toLowerCase() ?? '';
-                                return st == 'selesai' || st == 'finished' || st == 'completed';
-                              });
-                              
-                              final color = isBooked ? Colors.green : Colors.blue;
-                              final text = isBooked ? '${data['time']} ($bookingCount Pasien)' : '${data['time']} Tersedia';
+                          Expanded(
+                            child: ListView(
+                              physics: const NeverScrollableScrollPhysics(),
+                              padding: const EdgeInsets.symmetric(horizontal: 2),
+                              children: groupedData.values.take(3).map((scheduleList) {
+                                final data = scheduleList.first;
+                                final isBooked = scheduleList.any((s) => s['pet'] != 'Tersedia');
+                                final bookingCount = isBooked ? scheduleList.where((s) => s['pet'] != 'Tersedia').length : 0;
+                                final isCompleted = isBooked && scheduleList.where((s) => s['pet'] != 'Tersedia').every((s) {
+                                  final st = (s['status'] as String?)?.toLowerCase() ?? '';
+                                  return st == 'selesai' || st == 'finished' || st == 'completed';
+                                });
+                                
+                                final color = isBooked ? Colors.green : Colors.blue;
+                                final timeRange = DatabaseHelper.formatToTimeRange(data['time']?.toString() ?? '');
+                                final text = isBooked ? '$timeRange ($bookingCount Pasien)' : '$timeRange Tersedia';
 
-                              return InkWell(
-                                onTap: isBooked ? () {
-                                  Navigator.pushNamed(context, AppRoutes.doctorDailySchedule, arguments: {
-                                    'date': date,
-                                    'rawData': rawData,
-                                  });
-                                } : () {
-                                  showDialog(
-                                    context: context,
-                                    builder: (ctx) => AlertDialog(
-                                      title: const Text('Hapus Jadwal?'),
-                                      content: Text('Apakah Anda yakin ingin menghapus jadwal pukul ${data['time']}?'),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () => Navigator.pop(ctx),
-                                          child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+                                return InkWell(
+                                  onTap: isBooked ? () {
+                                    Navigator.pushNamed(context, AppRoutes.doctorDailySchedule, arguments: {
+                                      'date': date,
+                                      'rawData': rawData,
+                                    });
+                                  } : () {
+                                    final sId = (data['id'] ?? data['schedule_id']) as int?;
+                                    _showManageDaySchedulesModal(date, rawData, initialSelectedId: sId);
+                                  },
+                                  child: Container(
+                                    margin: const EdgeInsets.only(bottom: 2),
+                                    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: color.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(2),
+                                      border: Border(left: BorderSide(color: color, width: 2))
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            text,
+                                            style: TextStyle(
+                                              fontSize: 8,
+                                              fontWeight: FontWeight.w600,
+                                              color: color.shade800,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            maxLines: 1,
+                                          ),
                                         ),
-                                        TextButton(
-                                          onPressed: () async {
-                                            await DatabaseHelper.instance.deleteSchedule(data['id'] as int);
-                                            if (ctx.mounted) Navigator.pop(ctx);
-                                            _loadData();
-                                          },
-                                          child: const Text('Hapus', style: TextStyle(color: Colors.red)),
-                                        ),
+                                        if (isCompleted)
+                                          const Padding(
+                                            padding: EdgeInsets.only(left: 2),
+                                            child: Icon(Icons.check_circle, size: 10, color: Color(0xFF1B5E20)),
+                                          ),
                                       ],
                                     ),
-                                  );
-                                },
-                                child: Container(
-                                  margin: const EdgeInsets.only(bottom: 2),
-                                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: color.withOpacity(0.1),
-                                    borderRadius: BorderRadius.circular(2),
-                                    border: Border(left: BorderSide(color: color, width: 2))
                                   ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          text,
-                                          style: TextStyle(
-                                            fontSize: 8,
-                                            fontWeight: FontWeight.w600,
-                                            color: color.shade800,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          maxLines: 1,
-                                        ),
-                                      ),
-                                      if (isCompleted)
-                                        const Padding(
-                                          padding: EdgeInsets.only(left: 2),
-                                          child: Icon(Icons.check_circle, size: 10, color: Color(0xFF1B5E20)), // Dark green color
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                        ),
-                        if (groupedData.length > 3)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 4, top: 2),
-                            child: Text(
-                              '+${groupedData.length - 3} lagi',
-                              style: const TextStyle(fontSize: 9, color: Color(0xFF0F2646), fontWeight: FontWeight.bold),
+                                );
+                              }).toList(),
                             ),
                           ),
-                      ],
+                          if (groupedData.length > 3)
+                            InkWell(
+                              onTap: () => _showManageDaySchedulesModal(date, rawData),
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 4, top: 2),
+                                child: Text(
+                                  '+${groupedData.length - 3} lagi',
+                                  style: const TextStyle(fontSize: 9, color: Color(0xFF0F2646), fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   );
                 },
@@ -333,22 +1059,43 @@ class _DoctorScheduleScreenState extends State<DoctorScheduleScreen> {
               selectedIcon: Icon(Icons.chat_bubble),
               label: 'Konsultasi'),
           NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Akun'),
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings),
+              label: 'Pengaturan'),
         ],
       ),
       body: SafeArea(
         child: Column(
           children: [
             // HEADER
-            const Padding(
-              padding: EdgeInsets.only(top: 24, bottom: 16),
-              child: Text('Jadwal Saya',
-                  style: TextStyle(
-                      fontSize: 18,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Jadwal Saya',
+                    style: TextStyle(
+                      fontSize: 20,
                       fontWeight: FontWeight.w900,
-                      color: Color(0xFF0F2646))),
+                      color: Color(0xFF0F2646),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _showBatchDeleteModal,
+                    icon: const Icon(Icons.delete_sweep_outlined, size: 18, color: Colors.red),
+                    label: const Text(
+                      'Hapus Banyak',
+                      style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      backgroundColor: const Color(0xFFFFEBEE),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                  ),
+                ],
+              ),
             ),
 
             // DATE SELECTOR
@@ -461,26 +1208,28 @@ class _DoctorScheduleScreenState extends State<DoctorScheduleScreen> {
 
             // BOTTOM BUTTON
             Padding(
-              padding: const EdgeInsets.all(24),
-              child: ElevatedButton(
-                onPressed: () async {
-                  final result = await Navigator.pushNamed(context, AppRoutes.doctorAddSchedule);
-                  if (result == true) {
-                    _loadData();
-                  }
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2196F3),
-                  minimumSize: const Size(double.infinity, 50),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () async {
+                    final result = await Navigator.pushNamed(context, AppRoutes.doctorAddSchedule);
+                    if (result == true) {
+                      _loadData();
+                    }
+                  },
+                  icon: const Icon(Icons.add, size: 20, color: Colors.white),
+                  label: const Text(
+                    'Tambah Jadwal',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2196F3),
+                    minimumSize: const Size(double.infinity, 50),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    elevation: 0,
+                  ),
                 ),
-                child: const Text('+ Tambah Jadwal',
-                    style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: Colors.white)),
               ),
             ),
           ],
@@ -503,8 +1252,6 @@ class DoctorAppointmentDetailScreen extends StatelessWidget {
     final breed = event['breed'] as String? ?? 'Golden Retriever';
     final time = event['time'] as String? ?? '09:00';
     final type = event['type'] as String? ?? 'Konsultasi Online';
-    final status = event['status'] as String? ?? 'Selesai';
-    final isBooked = petName != 'Tersedia';
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -613,8 +1360,8 @@ class DoctorAppointmentDetailScreen extends StatelessWidget {
                 ),
               ),
               Container(
-                decoration: BoxDecoration(
-                    color: const Color(0xFFF0F4F8), shape: BoxShape.circle),
+                decoration: const BoxDecoration(
+                    color: Color(0xFFF0F4F8), shape: BoxShape.circle),
                 child: IconButton(
                   icon: const Icon(Icons.chat_bubble_outline,
                       color: Color(0xFF2196F3)),

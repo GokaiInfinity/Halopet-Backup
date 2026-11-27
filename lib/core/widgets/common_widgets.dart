@@ -106,18 +106,21 @@ class StatusChip extends StatelessWidget {
   final String status;
   @override
   Widget build(BuildContext context) {
-    final color = switch (status) {
-      'finished' => AppColors.success,
-      'ongoing' || 'accepted' => AppColors.primary,
-      'cancelled' => AppColors.danger,
+    final lower = status.toLowerCase();
+    final color = switch (lower) {
+      'finished' || 'selesai' => AppColors.success,
+      'ongoing' || 'accepted' || 'in_progress' => AppColors.primary,
+      'cancelled' || 'dibatalkan' => AppColors.danger,
+      'refunded' => const Color(0xFF7B1FA2),
       _ => const Color(0xFFE0A800)
     };
+    final label = lower == 'refunded' ? 'REFUND 100%' : status.toUpperCase();
     return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
             color: color.withOpacity(.12),
             borderRadius: BorderRadius.circular(99)),
-        child: Text(status.toUpperCase(),
+        child: Text(label,
             style: TextStyle(
                 color: color, fontSize: 11, fontWeight: FontWeight.w800)));
   }

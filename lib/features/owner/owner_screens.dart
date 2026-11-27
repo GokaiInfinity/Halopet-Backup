@@ -6,6 +6,8 @@ export 'screens/owner_consultations_screen.dart';
 export 'screens/owner_dashboard_screen.dart';
 export 'screens/owner_medical_records_screen.dart';
 export 'screens/owner_profile_screen.dart';
+export 'screens/owner_profile_detail_screen.dart';
+export 'screens/owner_notification_screen.dart';
 export 'screens/pet_dashboard_screen.dart';
 export 'screens/pet_form_screen.dart';
 export 'screens/pet_list_screen.dart';

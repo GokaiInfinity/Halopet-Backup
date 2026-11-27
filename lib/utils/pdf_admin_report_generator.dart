@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -93,9 +92,10 @@ class PdfAdminReportGenerator {
                             style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
                   ],
                 ),
-                _buildTableRow('Jumlah Konsultasi', '${stats['konsultasi_hari_ini']}'),
-                _buildTableRow('Jumlah Pasien Aktif', '${stats['jumlah_pasien']}'),
-                _buildTableRow('Jumlah Dokter Aktif', '${stats['jumlah_dokter']}'),
+                _buildTableRow('Jumlah Konsultasi', '${stats['total_konsultasi'] ?? stats['konsultasi_hari_ini'] ?? 0}'),
+                _buildTableRow('Jumlah Pasien', '${stats['jumlah_pasien'] ?? 0}'),
+                _buildTableRow('Jumlah Dokter', '${stats['jumlah_dokter'] ?? 0}'),
+                _buildTableRow('Jumlah Pemilik Hewan', '${stats['jumlah_pemilik'] ?? 0}'),
               ],
             ),
             pw.SizedBox(height: 30),
@@ -121,9 +121,8 @@ class PdfAdminReportGenerator {
                             style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
                   ],
                 ),
-                _buildTableRow('Transaksi Belum Lunas', '${stats['transaksi_belum_lunas']}'),
                 _buildTableRow(
-                  'Estimasi Pendapatan',
+                  'Total Pendapatan',
                   NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0).format(stats['total_pendapatan'] ?? 0),
                 ),
               ],

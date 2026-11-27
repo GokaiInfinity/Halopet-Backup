@@ -1,17 +1,8 @@
 import 'dart:io';
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../../../app/routes.dart';
-import '../../../app/theme.dart';
-import '../../../core/widgets/common_widgets.dart';
-import '../../../core/widgets/role_scaffolds.dart';
-import '../../../database/database_helper.dart';
-import '../../../providers/auth_provider.dart';
-import '../../../providers/consultation_provider.dart';
-import '../../../providers/doctor_provider.dart';
 import '../../../providers/pet_provider.dart';
 
 class PetDashboardScreen extends StatefulWidget {
@@ -41,12 +32,15 @@ class _PetDashboardScreenState extends State<PetDashboardScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: const Text('Profil Hewan',
-            style: TextStyle(fontWeight: FontWeight.w800)),
+        title: Text('Profil Anabul',
+            style: GoogleFonts.chewy(
+                fontSize: 22,
+                letterSpacing: 0.5,
+                color: const Color(0xFF0F2646))),
         centerTitle: true,
         actions: [
           IconButton(
-            onPressed: () {},
+            onPressed: () => Navigator.pushNamed(context, AppRoutes.ownerNotifications),
             icon: const Icon(Icons.notifications_outlined,
                 color: Color(0xFF0F2646)),
           ),
@@ -104,13 +98,12 @@ class _PetDashboardScreenState extends State<PetDashboardScreen> {
                         const SizedBox(height: 8),
                         Text(
                           '${pet['name']}',
-                          style: TextStyle(
-                            fontWeight:
-                                isSelected ? FontWeight.w800 : FontWeight.bold,
+                          style: GoogleFonts.chewy(
                             color: isSelected
                                 ? const Color(0xFF45A5C7)
                                 : const Color(0xFF0F2646),
-                            fontSize: 14,
+                            fontSize: 16,
+                            letterSpacing: 0.5,
                           ),
                         ),
                         Text(
@@ -132,7 +125,7 @@ class _PetDashboardScreenState extends State<PetDashboardScreen> {
               children: [
                 _buildMenuTile(
                   icon: Icons.person_outline,
-                  title: 'Identitas Hewan',
+                  title: 'PAWCARE ID',
                   subtitle: 'Data dasar dan identitas',
                   onTap: () {
                     Navigator.pushNamed(context, AppRoutes.petInfo,
@@ -141,7 +134,7 @@ class _PetDashboardScreenState extends State<PetDashboardScreen> {
                 ),
                 _buildMenuTile(
                   icon: Icons.monitor_weight_outlined,
-                  title: 'Fisik Hewan',
+                  title: 'Fisik Anabul',
                   subtitle: 'Berat, warna, dan kondisi fisik',
                   onTap: () {
                     Navigator.pushNamed(context, AppRoutes.petInfo,
@@ -150,11 +143,11 @@ class _PetDashboardScreenState extends State<PetDashboardScreen> {
                 ),
                 _buildMenuTile(
                   icon: Icons.medical_services_outlined,
-                  title: 'Riwayat Kesehatan',
+                  title: 'PETFOLIO',
                   subtitle: 'Vaksin, alergi, obat, penyakit',
                   onTap: () {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Data Riwayat Kesehatan masih kosong.')),
+                      const SnackBar(content: Text('Data PETFOLIO masih kosong.')),
                     );
                   },
                 ),
@@ -215,8 +208,8 @@ class _PetDashboardScreenState extends State<PetDashboardScreen> {
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
               ),
-              child: const Text('Edit Profil Hewan',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              child: Text('Edit Profil Anabul',
+                  style: GoogleFonts.chewy(fontSize: 18, color: Colors.white, letterSpacing: 0.5)),
             ),
           ),
         ],

@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import '../../app/routes.dart';
 import '../../core/widgets/role_scaffolds.dart';
 import '../../providers/consultation_provider.dart';
-import 'package:intl/intl.dart';
 class AdminConsultationsScreen extends StatefulWidget {
   final DateTime? startDate;
   final DateTime? endDate;
@@ -31,7 +30,7 @@ class _AdminConsultationsScreenState extends State<AdminConsultationsScreen> {
   Widget build(BuildContext context) {
     return AdminScaffold(
       title: 'Semua Konsultasi',
-      index: 2, // Highlight Konsultasi tab
+      index: 3, // Highlight Konsultasi tab
       body: Consumer<ConsultationProvider>(
         builder: (context, provider, child) {
           if (provider.loading) {
@@ -109,7 +108,7 @@ class _AdminConsultationsScreenState extends State<AdminConsultationsScreen> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      status,
+                      status.toLowerCase() == 'refunded' ? 'REFUND 100%' : status,
                       style: TextStyle(
                         color: _getStatusColor(status),
                         fontWeight: FontWeight.bold,
@@ -153,6 +152,8 @@ class _AdminConsultationsScreenState extends State<AdminConsultationsScreen> {
       case 'dibatalkan':
       case 'cancelled':
         return Colors.red;
+      case 'refunded':
+        return const Color(0xFF7B1FA2);
       default:
         return Colors.grey;
     }

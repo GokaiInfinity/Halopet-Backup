@@ -27,9 +27,15 @@ dependencies:
   http: ^1.2.0
   url_launcher: ^6.2.5
   fl_chart: ^0.68.0
+  google_fonts: ^6.3.0
+  mailer: ^6.6.0
+  agora_rtc_engine: ^6.5.3
+  permission_handler: ^12.0.3
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   flutter_lints: ^4.0.0
 

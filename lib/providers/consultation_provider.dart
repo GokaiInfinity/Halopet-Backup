@@ -11,6 +11,8 @@ class ConsultationProvider extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
+      await DatabaseHelper.instance.autoUpdateExpiredConsultationStatuses();
+      await DatabaseHelper.instance.checkAndNotifyUpcomingConsultations(userId: ownerId);
       items = List.from(await DatabaseHelper.instance.getOwnerConsultations(ownerId));
       error = null;
     } catch (e) {
@@ -24,6 +26,7 @@ class ConsultationProvider extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
+      await DatabaseHelper.instance.autoUpdateExpiredConsultationStatuses();
       items = List.from(await DatabaseHelper.instance.getAllConsultations(
         startDate: startDate,
         endDate: endDate,
@@ -40,6 +43,8 @@ class ConsultationProvider extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
+      await DatabaseHelper.instance.autoUpdateExpiredConsultationStatuses();
+      await DatabaseHelper.instance.checkAndNotifyUpcomingConsultations(userId: doctorId);
       items = List.from(await DatabaseHelper.instance.getDoctorConsultations(doctorId));
       error = null;
     } catch (e) {
@@ -54,13 +59,17 @@ class ConsultationProvider extends ChangeNotifier {
           required int doctorId,
           required int scheduleId,
           required String complaint,
-          String method = 'Chat'}) async =>
+          String method = 'Chat',
+          int isControl = 0,
+          int? parentConsultationId}) async =>
       DatabaseHelper.instance.createConsultation(
           petId: petId,
           doctorId: doctorId,
           scheduleId: scheduleId,
           complaint: complaint,
-          method: method);
+          method: method,
+          isControl: isControl,
+          parentConsultationId: parentConsultationId);
 
   Future<int> createWithDetails({
     required int petId,

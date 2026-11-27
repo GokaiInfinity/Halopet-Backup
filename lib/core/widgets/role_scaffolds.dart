@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../app/routes.dart';
 
 class OwnerScaffold extends StatelessWidget {
@@ -28,7 +29,10 @@ class OwnerScaffold extends StatelessWidget {
             ? null
             : AppBar(
                 title: Text(title,
-                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                    style: GoogleFonts.chewy(
+                        fontSize: 22,
+                        letterSpacing: 0.5,
+                        color: const Color(0xFF0F2646))),
                 actions: actions),
         body: body,
         floatingActionButton: floatingActionButton,
@@ -45,7 +49,7 @@ class OwnerScaffold extends StatelessWidget {
                 _buildNavItem(context, 0, Icons.home, Icons.home_outlined,
                     'Beranda', AppRoutes.ownerHome),
                 _buildNavItem(context, 1, Icons.pets, Icons.pets_outlined,
-                    'Hewan', AppRoutes.ownerPets),
+                    'Anabul', AppRoutes.ownerPets),
                 _buildNavItem(
                     context,
                     2,
@@ -53,8 +57,8 @@ class OwnerScaffold extends StatelessWidget {
                     Icons.chat_bubble_outline,
                     'Pesan',
                     AppRoutes.ownerConsultations),
-                _buildNavItem(context, 3, Icons.person, Icons.person_outline,
-                    'Akun', AppRoutes.ownerProfile),
+                _buildNavItem(context, 3, Icons.settings, Icons.settings_outlined,
+                    'Pengaturan', AppRoutes.ownerProfile),
               ],
             ),
           ),
@@ -83,43 +87,10 @@ class OwnerScaffold extends StatelessWidget {
                 color: color, size: 24),
             const SizedBox(height: 4),
             Text(label,
-                style: TextStyle(
+                style: GoogleFonts.chewy(
                     color: color,
-                    fontSize: 10,
-                    fontWeight:
-                        isSelected ? FontWeight.bold : FontWeight.normal)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCenterNavItem(
-      BuildContext context, int itemIndex, String label, String route) {
-    final isSelected = index == itemIndex;
-    return Expanded(
-      child: InkWell(
-        onTap: () {
-          if (!isSelected) {
-            Navigator.pushNamedAndRemoveUntil(context, route, (r) => false);
-          }
-        },
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: const BoxDecoration(
-                color: Color(0xFF45A5C7),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.add, color: Colors.white, size: 20),
-            ),
-            const SizedBox(height: 4),
-            Text(label,
-                style: const TextStyle(color: Color(0xFFB0C4D9), fontSize: 10)),
+                    fontSize: 12,
+                    letterSpacing: 0.5)),
           ],
         ),
       ),
@@ -176,9 +147,9 @@ class DoctorScaffold extends StatelessWidget {
                   selectedIcon: Icon(Icons.chat_bubble),
                   label: 'Konsultasi'),
               NavigationDestination(
-                  icon: Icon(Icons.person_outline),
-                  selectedIcon: Icon(Icons.person),
-                  label: 'Akun'),
+                  icon: Icon(Icons.settings_outlined),
+                  selectedIcon: Icon(Icons.settings),
+                  label: 'Pengaturan'),
             ]),
       ));
 }
@@ -207,24 +178,28 @@ class AdminScaffold extends StatelessWidget {
             onDestinationSelected: (i) {
               final route = [
                 AppRoutes.adminHome,
+                AppRoutes.adminUsers,
                 AppRoutes.adminPatients,
                 AppRoutes.adminConsultations,
                 AppRoutes.adminReports,
                 AppRoutes.adminSettings
               ][i];
-              if (ModalRoute.of(context)?.settings.name != route)
+              if (ModalRoute.of(context)?.settings.name != route) {
                 Navigator.pushNamedAndRemoveUntil(context, route, (r) => false);
+              }
             },
             destinations: const [
               NavigationDestination(
                   icon: Icon(Icons.dashboard_outlined), label: 'Dashboard'),
+              NavigationDestination(
+                  icon: Icon(Icons.people_alt_outlined), label: 'Pengguna'),
               NavigationDestination(icon: Icon(Icons.pets), label: 'Pasien'),
               NavigationDestination(
                   icon: Icon(Icons.chat_bubble_outline), label: 'Konsultasi'),
               NavigationDestination(
                   icon: Icon(Icons.bar_chart_outlined), label: 'Laporan'),
               NavigationDestination(
-                  icon: Icon(Icons.person_outline), label: 'Akun'),
+                  icon: Icon(Icons.settings_outlined), label: 'Pengaturan'),
             ]),
       ));
 }

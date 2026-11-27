@@ -27,9 +27,41 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> submit() async {
     final auth = context.read<AuthProvider>();
-    if (await auth.login(email.text, password.text) && mounted) {
+    final success = await auth.login(email.text.trim(), password.text);
+    if (success && mounted) {
       Navigator.pushNamedAndRemoveUntil(
           context, homeForRole(auth.user!.role), (_) => false);
+    } else if (!success && mounted && auth.error != null) {
+      if (auth.error!.toLowerCase().contains('verifikasi')) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Row(
+              children: [
+                Icon(Icons.hourglass_top_rounded, color: Colors.orange, size: 24),
+                SizedBox(width: 10),
+                Text('Menunggu Verifikasi', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F2646))),
+              ],
+            ),
+            content: Text(
+              auth.error!,
+              style: const TextStyle(fontSize: 14, color: Color(0xFF4A6572), height: 1.4),
+            ),
+            actions: [
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF45A5C7),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  elevation: 0,
+                ),
+                child: const Text('Mengerti', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+              ),
+            ],
+          ),
+        );
+      }
     }
   }
 
@@ -43,17 +75,7 @@ class _LoginScreenState extends State<LoginScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new,
-              color: Color(0xFF0F2646), size: 20),
-          onPressed: () {
-            if (Navigator.canPop(context)) {
-              Navigator.pop(context);
-            } else {
-              Navigator.pushReplacementNamed(context, AppRoutes.welcome);
-            }
-          },
-        ),
+        automaticallyImplyLeading: false,
         title: const Text('Masuk',
             style: TextStyle(
                 color: Color(0xFF0F2646),
@@ -77,13 +99,13 @@ class _LoginScreenState extends State<LoginScreen> {
             Text(
               hasError
                   ? 'Periksa kembali data akun yang dimasukkan.'
-                  : 'Masuk untuk melanjutkan perawatan hewanmu.',
+                  : 'Masuk untuk melanjutkan perawatan anabulmu.',
               style: const TextStyle(color: Color(0xFF7A93AA), fontSize: 14),
             ),
             const SizedBox(height: 32),
             const Text('Email atau nomor telepon',
                 style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF0F2646))),
             const SizedBox(height: 8),
@@ -109,7 +131,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 20),
             const Text('Kata sandi',
                 style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF0F2646))),
             const SizedBox(height: 8),
@@ -147,10 +169,16 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
             if (hasError)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text('Email atau kata sandi tidak sesuai.',
-                    style: TextStyle(color: Colors.red, fontSize: 12)),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  auth.error?.toLowerCase().contains('verifikasi') == true
+                      ? (auth.error!.toLowerCase().contains('dokter')
+                          ? 'Akun dokter belum diverifikasi oleh admin.'
+                          : 'Akun administrator belum diverifikasi oleh admin lain.')
+                      : (auth.error ?? 'Email atau kata sandi tidak sesuai.'),
+                  style: const TextStyle(color: Colors.red, fontSize: 12),
+                ),
               ),
             const SizedBox(height: 16),
             Row(
@@ -213,22 +241,30 @@ class _LoginScreenState extends State<LoginScreen> {
                   border: Border.all(color: Colors.red.withOpacity(0.3)),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Row(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.error, color: Colors.red),
-                    SizedBox(width: 12),
+                    const Icon(Icons.error_outline_rounded, color: Colors.red, size: 22),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Gagal masuk',
-                              style: TextStyle(
-                                  color: Colors.red,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14)),
-                          Text('Pastikan email dan kata sandi sudah benar.',
-                              style:
-                                  TextStyle(color: Colors.red, fontSize: 12)),
+                          Text(
+                            auth.error?.toLowerCase().contains('verifikasi') == true
+                                ? 'Akun Menunggu Verifikasi'
+                                : 'Gagal masuk',
+                            style: const TextStyle(
+                              color: Colors.red,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            auth.error ?? 'Pastikan email dan kata sandi sudah benar.',
+                            style: const TextStyle(color: Colors.red, fontSize: 12, height: 1.4),
+                          ),
                         ],
                       ),
                     ),
