@@ -134,13 +134,17 @@ class _BookingScreenState extends State<BookingScreen> {
   }
 
   Future<void> submit() async {
-    final consultationArgs =
-        widget.doctor['consultationArgs'] as Map<String, dynamic>?;
+    final rawArgs = widget.doctor['consultationArgs'];
+    final Map<String, dynamic>? consultationArgs =
+        rawArgs is Map ? Map<String, dynamic>.from(rawArgs) : null;
     final provider = context.read<ConsultationProvider>();
-    final parentConsultationId =
-        widget.doctor['parent_consultation_id'] as int?;
+    final int? parentConsultationId =
+        int.tryParse(widget.doctor['parent_consultation_id']?.toString() ?? '') ??
+        int.tryParse(consultationArgs?['parent_consultation_id']?.toString() ?? '');
 
-    final isControlBooking = (widget.doctor['is_control'] as int? ?? 0) == 1;
+    final bool isControlBooking =
+        (widget.doctor['is_control']?.toString() == '1') ||
+        (consultationArgs?['is_control']?.toString() == '1');
     if (consultationArgs == null) {
       if (petId == null ||
           scheduleId == null ||
@@ -174,38 +178,62 @@ class _BookingScreenState extends State<BookingScreen> {
 
     try {
       int newConsultationId;
-      if (consultationArgs == null) {
-        // Legacy path
-        final isControlBooking = (widget.doctor['is_control'] as int? ?? 0) == 1;
-        final cleanComplaint = complaint.text.trim().isNotEmpty
-            ? complaint.text.trim()
-            : (isControlBooking ? 'Pemeriksaan Ulang / Kontrol' : 'Pemeriksaan Kesehatan');
+      final int resolvedPetId =
+          petId ?? int.parse(consultationArgs!['pet_id'].toString());
+      final int resolvedDoctorId = int.parse(widget.doctor['id'].toString());
+      final String cleanComplaint = complaint.text.trim().isNotEmpty
+          ? complaint.text.trim()
+          : (consultationArgs?['complaint']?.toString().trim().isNotEmpty == true
+              ? consultationArgs!['complaint'].toString().trim()
+              : (isControlBooking
+                  ? 'Pemeriksaan Ulang / Kontrol'
+                  : 'Pemeriksaan Kesehatan'));
+
+      final rawComplaintData = consultationArgs?['complaint_data'];
+      final rawScreeningData = consultationArgs?['screening_data'];
+      final Map<String, dynamic>? complaintData = rawComplaintData is Map
+          ? Map<String, dynamic>.from(rawComplaintData)
+          : null;
+      final Map<String, dynamic>? screeningData = rawScreeningData is Map
+          ? Map<String, dynamic>.from(rawScreeningData)
+          : null;
+
+      if (complaintData != null && screeningData != null) {
+        if (isControlBooking) {
+          newConsultationId = await provider.createControlConsultation(
+              petId: resolvedPetId,
+              doctorId: resolvedDoctorId,
+              scheduleId: scheduleId!,
+              complaint: cleanComplaint,
+              method: consultationMethod,
+              complaintData: complaintData,
+              screeningData: screeningData,
+              parentConsultationId: parentConsultationId ?? 0);
+        } else {
+          newConsultationId = await provider.createWithDetails(
+              petId: resolvedPetId,
+              doctorId: resolvedDoctorId,
+              scheduleId: scheduleId!,
+              complaint: cleanComplaint,
+              method: consultationMethod,
+              complaintData: complaintData,
+              screeningData: screeningData);
+        }
+      } else {
         newConsultationId = await provider.create(
-            petId: petId!,
-            doctorId: int.parse(widget.doctor['id'].toString()),
+            petId: resolvedPetId,
+            doctorId: resolvedDoctorId,
             scheduleId: scheduleId!,
             complaint: cleanComplaint,
             method: consultationMethod,
             isControl: isControlBooking ? 1 : 0,
             parentConsultationId: parentConsultationId);
-      } else {
-        newConsultationId = await provider.createControlConsultation(
-            petId: petId ?? int.parse(consultationArgs['pet_id'].toString()),
-            doctorId: int.parse(widget.doctor['id'].toString()),
-            scheduleId: scheduleId!,
-            complaint: consultationArgs['complaint'] as String,
-            method: consultationMethod,
-            complaintData:
-                consultationArgs['complaint_data'] as Map<String, dynamic>,
-            screeningData:
-                consultationArgs['screening_data'] as Map<String, dynamic>,
-            parentConsultationId: parentConsultationId ?? 0);
       }
 
       if (mounted) {
         Navigator.pushNamed(context, AppRoutes.payment, arguments: {
           'consultationId': newConsultationId,
-          'doctor': widget.doctor,
+          'doctor': Map<String, dynamic>.from(widget.doctor),
           'method': consultationMethod
         });
       }

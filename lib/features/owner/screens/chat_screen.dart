@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -24,6 +25,7 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   List<Map<String, Object?>> messages = [];
+  final Map<String, Uint8List> _decodedImageCache = {};
   final text = TextEditingController();
   Timer? _timer;
   int _tick = 0;
@@ -372,8 +374,12 @@ class _ChatScreenState extends State<ChatScreen> {
                                         ? ClipRRect(
                                             borderRadius: BorderRadius.circular(16),
                                             child: Image.memory(
-                                              base64Decode(msgText.substring(7)),
+                                              _decodedImageCache.putIfAbsent(
+                                                '${m['id'] ?? msgText.hashCode}_${msgText.length}',
+                                                () => base64Decode(msgText.substring(7)),
+                                              ),
                                               fit: BoxFit.cover,
+                                              gaplessPlayback: true,
                                             ),
                                           )
                                         : Text(msgText,

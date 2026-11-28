@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/consultation_provider.dart';
 import '../../database/database_helper.dart';
 import 'screens/chat_screen.dart' as chat_screen;
+import 'screens/owner_prescription_detail_screen.dart';
 import '../../utils/pdf_invoice_generator.dart' as pdf_gen;
 import '../../services/midtrans_service.dart';
 
@@ -29,6 +31,7 @@ class ConsultationRoomScreen extends StatefulWidget {
 class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
   final TextEditingController _msgController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final Map<String, Uint8List> _decodedImageCache = {};
   List<Map<String, dynamic>> _messages = [];
   Timer? _timer;
   int _tickCount = 0;
@@ -449,6 +452,368 @@ class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
     );
   }
 
+  Future<void> _showElectronicPrescriptionDialog() async {
+    final existing = await DatabaseHelper.instance.getPrescription(consultationId);
+    if (!mounted) return;
+
+    final formKey = GlobalKey<FormState>();
+    final notesController = TextEditingController(
+      text: existing?['notes']?.toString() ?? '',
+    );
+    final List<Map<String, TextEditingController>> medicines = [];
+
+    void addEmptyMedicine() {
+      medicines.add({
+        'name': TextEditingController(),
+        'form': TextEditingController(),
+        'dose': TextEditingController(),
+        'method': TextEditingController(),
+        'duration': TextEditingController(),
+        'qty': TextEditingController(),
+      });
+    }
+
+    final existingItems = (existing?['items'] as List<dynamic>?) ?? [];
+    if (existingItems.isNotEmpty) {
+      for (final it in existingItems) {
+        medicines.add({
+          'name': TextEditingController(text: it['medicine_name']?.toString() ?? ''),
+          'form': TextEditingController(text: it['form']?.toString() ?? ''),
+          'dose': TextEditingController(text: it['dose']?.toString() ?? ''),
+          'method': TextEditingController(text: it['method']?.toString() ?? ''),
+          'duration': TextEditingController(text: it['duration']?.toString() ?? ''),
+          'qty': TextEditingController(text: it['qty']?.toString() ?? ''),
+        });
+      }
+    } else {
+      addEmptyMedicine();
+    }
+
+    Widget buildField(
+      String label,
+      TextEditingController controller, {
+      int maxLines = 1,
+      TextInputType? keyboardType,
+      List<TextInputFormatter>? inputFormatters,
+      String? Function(String?)? validator,
+    }) {
+      return TextFormField(
+        controller: controller,
+        maxLines: maxLines,
+        keyboardType: keyboardType,
+        inputFormatters: inputFormatters,
+        decoration: InputDecoration(
+          labelText: label,
+          alignLabelWithHint: true,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        validator: validator,
+      );
+    }
+
+    bool isSaving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return Dialog(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.white,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Form(
+                    key: formKey,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Resep Elektronik',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF0F2646),
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close, color: Color(0xFF7A93AA)),
+                                onPressed: () => Navigator.pop(dialogCtx),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          ...medicines.asMap().entries.map((entry) {
+                            final idx = entry.key;
+                            final med = entry.value;
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 16),
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                border: Border.all(color: const Color(0xFFE0E5EC)),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                children: [
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        'Obat ${idx + 1}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF0F2646),
+                                        ),
+                                      ),
+                                      if (medicines.length > 1)
+                                        IconButton(
+                                          icon: const Icon(Icons.delete, color: Colors.red),
+                                          onPressed: () {
+                                            setDialogState(() {
+                                              medicines.removeAt(idx);
+                                            });
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        flex: 3,
+                                        child: buildField(
+                                          'Nama Obat',
+                                          med['name']!,
+                                          validator: (v) {
+                                            final val = v?.trim() ?? '';
+                                            if (idx == 0 && val.isEmpty) {
+                                              return 'Nama obat wajib diisi';
+                                            }
+                                            final hasDetails =
+                                                med['dose']!.text.trim().isNotEmpty ||
+                                                med['qty']!.text.trim().isNotEmpty;
+                                            if (hasDetails && val.isEmpty) {
+                                              return 'Nama obat wajib diisi';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        flex: 2,
+                                        child: buildField('Bentuk (cth: Tablet)', med['form']!),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        flex: 2,
+                                        child: buildField(
+                                          'Dosis (cth: 2x1)',
+                                          med['dose']!,
+                                          validator: (v) {
+                                            final val = v?.trim() ?? '';
+                                            final hasName = med['name']!.text.trim().isNotEmpty;
+                                            if (hasName && val.isEmpty) {
+                                              return 'Dosis wajib diisi';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: buildField(
+                                          'Jml',
+                                          med['qty']!,
+                                          keyboardType: TextInputType.number,
+                                          inputFormatters: [
+                                            FilteringTextInputFormatter.digitsOnly,
+                                          ],
+                                          validator: (v) {
+                                            final val = v?.trim() ?? '';
+                                            final hasName = med['name']!.text.trim().isNotEmpty;
+                                            if (hasName && val.isEmpty) {
+                                              return 'Wajib diisi';
+                                            }
+                                            if (val.isNotEmpty) {
+                                              final n = int.tryParse(val);
+                                              if (n == null || n <= 0) {
+                                                return 'Harus > 0';
+                                              }
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: buildField(
+                                          'Cara Pakai (cth: Sesudah makan)',
+                                          med['method']!,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: buildField(
+                                          'Durasi (cth: 3 hari)',
+                                          med['duration']!,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                          Center(
+                            child: TextButton.icon(
+                              onPressed: () {
+                                setDialogState(() {
+                                  addEmptyMedicine();
+                                });
+                              },
+                              icon: const Icon(Icons.add, color: Color(0xFF2196F3)),
+                              label: const Text(
+                                'Tambah Obat',
+                                style: TextStyle(
+                                  color: Color(0xFF2196F3),
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          buildField(
+                            'Catatan Resep (Opsional)',
+                            notesController,
+                            maxLines: 2,
+                          ),
+                          const SizedBox(height: 20),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: isSaving
+                                  ? null
+                                  : () async {
+                                      if (!formKey.currentState!.validate()) return;
+                                      final List<Map<String, dynamic>> medItems = [];
+                                      for (final med in medicines) {
+                                        final name = med['name']!.text.trim();
+                                        if (name.isNotEmpty) {
+                                          medItems.add({
+                                            'medicine_name': name,
+                                            'form': med['form']?.text.trim() ?? '',
+                                            'dose': med['dose']!.text.trim(),
+                                            'method': med['method']?.text.trim() ?? '',
+                                            'duration': med['duration']?.text.trim() ?? '',
+                                            'qty': med['qty']!.text.trim(),
+                                          });
+                                        }
+                                      }
+                                      if (medItems.isEmpty) return;
+
+                                      setDialogState(() => isSaving = true);
+                                      try {
+                                        final notes = notesController.text.trim();
+                                        await DatabaseHelper.instance.savePrescription(
+                                          consultationId,
+                                          notes,
+                                          medItems,
+                                        );
+
+                                        final petName = (_consData?['pet_name'] ??
+                                                widget.args['pet_name'] ??
+                                                widget.args['chat_title'] ??
+                                                'Anabul')
+                                            .toString();
+                                        final doctorName = (_consData?['doctor_name'] ??
+                                                widget.args['doctor_name'] ??
+                                                context.read<AuthProvider>().user?.name ??
+                                                'Dokter Hewan')
+                                            .toString();
+                                        final rxPayload = <String, dynamic>{
+                                          'consultation_id': consultationId,
+                                          'pet_name': petName,
+                                          'doctor_name': doctorName,
+                                          'prescription_date': DateTime.now().toIso8601String(),
+                                          'notes': notes,
+                                          'items': medItems,
+                                        };
+
+                                        final senderId =
+                                            context.read<AuthProvider>().user?.id ?? _userId;
+                                        await DatabaseHelper.instance.addMessage(
+                                          consultationId,
+                                          senderId,
+                                          '[PRESCRIPTION]:${jsonEncode(rxPayload)}',
+                                        );
+
+                                        if (dialogCtx.mounted) {
+                                          Navigator.pop(dialogCtx);
+                                        }
+                                        await _loadMessages();
+                                        Future.delayed(const Duration(milliseconds: 100), () {
+                                          if (_scrollController.hasClients) {
+                                            _scrollController.animateTo(
+                                              _scrollController.position.maxScrollExtent,
+                                              duration: const Duration(milliseconds: 300),
+                                              curve: Curves.easeOut,
+                                            );
+                                          }
+                                        });
+                                      } finally {
+                                        if (dialogCtx.mounted) {
+                                          setDialogState(() => isSaving = false);
+                                        }
+                                      }
+                                    },
+                              icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                              label: Text(
+                                isSaving ? 'Mengirim...' : 'Simpan & Kirim Resep ke Chat',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF2196F3),
+                                minimumSize: const Size(double.infinity, 48),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final chatTitle = widget.args['chat_title'] ?? widget.args['doctor_name'] ?? 'Dokter';
@@ -515,8 +880,8 @@ class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
           if (context.read<AuthProvider>().user?.role == 'doctor') ...[
             IconButton(
               icon: const Icon(Icons.edit_note, color: Color(0xFF45A5C7)),
-              tooltip: 'Tulis / Edit Hasil Konsultasi (Rekam Medis)',
-              onPressed: () => Navigator.pushNamed(context, AppRoutes.doctorConsultationResultForm, arguments: widget.args),
+              tooltip: 'Buat Resep Elektronik',
+              onPressed: _showElectronicPrescriptionDialog,
             ),
             IconButton(
               icon: const Icon(Icons.history, color: Color(0xFF45A5C7)),
@@ -706,10 +1071,232 @@ class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
     );
   }
 
+  Widget _buildPrescriptionCardInChat(String rawPayload) {
+    Map<String, dynamic> rxData = {};
+    try {
+      final decoded = jsonDecode(rawPayload);
+      if (decoded is Map) {
+        rxData = Map<String, dynamic>.from(decoded);
+      }
+    } catch (_) {}
+
+    final items = (rxData['items'] as List<dynamic>?) ?? [];
+    final notes = (rxData['notes']?.toString() ?? '').trim();
+    final petName = (rxData['pet_name'] ??
+            _consData?['pet_name'] ??
+            widget.args['pet_name'] ??
+            widget.args['chat_title'] ??
+            '-')
+        .toString();
+    final doctorName = (rxData['doctor_name'] ??
+            _consData?['doctor_name'] ??
+            widget.args['doctor_name'] ??
+            'Dokter Hewan')
+        .toString();
+
+    final fullPrescription = <String, dynamic>{
+      'consultation_id': rxData['consultation_id'] ?? consultationId,
+      'pet_name': petName,
+      'doctor_name': doctorName,
+      'prescription_date':
+          rxData['prescription_date'] ?? DateTime.now().toIso8601String(),
+      'notes': notes,
+      'items': items,
+    };
+
+    return Container(
+      width: 320,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFBBDEFB)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(11),
+                topRight: Radius.circular(11),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.receipt_long, color: Colors.white, size: 20),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Resep Elektronik Dokter',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${items.length} Obat',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ...items.map((rawItem) {
+                  final item = rawItem is Map
+                      ? Map<String, dynamic>.from(rawItem)
+                      : <String, dynamic>{};
+                  final medName = (item['medicine_name'] ?? 'Obat').toString();
+                  final form = (item['form'] ?? '').toString().trim();
+                  final dose = (item['dose'] ?? '').toString().trim();
+                  final qty = (item['qty'] ?? '').toString().trim();
+                  final duration = (item['duration'] ?? '').toString().trim();
+                  final method = (item['method'] ?? '').toString().trim();
+
+                  final List<String> details = [];
+                  if (dose.isNotEmpty) details.add('Dosis: $dose');
+                  if (qty.isNotEmpty) details.add('Jml: $qty');
+                  if (duration.isNotEmpty) details.add('Durasi: $duration');
+                  if (method.isNotEmpty) details.add(method);
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: Colors.green.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.medication,
+                            color: Colors.green,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                form.isNotEmpty ? '$medName ($form)' : medName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: Color(0xFF0F2646),
+                                ),
+                              ),
+                              if (details.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  details.join(' • '),
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: Color(0xFF475569),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+                if (notes.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFDE68A)),
+                    ),
+                    child: Text(
+                      'Catatan: $notes',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF92400E),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => OwnerPrescriptionDetailScreen(
+                            prescription: fullPrescription,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.visibility_outlined, size: 16),
+                    label: const Text(
+                      'Lihat Detail Resep',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF1976D2),
+                      side: const BorderSide(color: Color(0xFF2196F3)),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildMessageBubble(Map<String, dynamic> msg, bool isMe) {
     final text = msg['message'] as String;
     final isImage = text.startsWith('[IMAGE]:');
-    final content = isImage ? text.substring(8) : text;
+    final isPrescription = text.startsWith('[PRESCRIPTION]:');
+    final content = isImage
+        ? text.substring(8)
+        : (isPrescription ? text.substring(15) : text);
     
     // Parse time
     final createdAt = msg['created_at'] as String;
@@ -760,12 +1347,14 @@ class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (!isImage)
+            if (!isImage && !isPrescription)
               Text(content,
                   style: TextStyle(
                       color: isMe
                           ? const Color(0xFF0F2646)
                           : const Color(0xFF0F2646))),
+            if (isPrescription)
+              _buildPrescriptionCardInChat(content),
             if (isImage)
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
@@ -778,10 +1367,14 @@ class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
                             size: 40, color: Colors.grey),
                       )
                     : Image.memory(
-                        base64Decode(content),
+                        _decodedImageCache.putIfAbsent(
+                          '${msg['id'] ?? content.hashCode}_${content.length}',
+                          () => base64Decode(content),
+                        ),
                         height: 150,
                         width: double.infinity,
                         fit: BoxFit.cover,
+                        gaplessPlayback: true,
                       ),
               ),
             const SizedBox(height: 4),
