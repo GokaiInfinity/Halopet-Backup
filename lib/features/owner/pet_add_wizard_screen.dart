@@ -83,6 +83,24 @@ class _PetAddWizardScreenState extends State<PetAddWizardScreen> {
     super.initState();
     _selectedBreedOption = _popularDogBreeds.first;
     breed = _popularDogBreeds.first;
+    _recoverLostCameraPhoto();
+  }
+
+  /// Android bisa mematikan Activity saat aplikasi kamera terbuka (RAM kecil).
+  /// Ambil kembali foto yang hilang agar tidak terlihat seperti crash.
+  Future<void> _recoverLostCameraPhoto() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final response = await ImagePicker().retrieveLostData();
+      if (response.isEmpty) return;
+      final files = response.files ??
+          (response.file != null ? [response.file!] : <XFile>[]);
+      if (files.isNotEmpty && mounted) {
+        setState(() {
+          petPhoto = files.first.path;
+        });
+      }
+    } catch (_) {}
   }
 
   @override

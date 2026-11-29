@@ -1,10 +1,9 @@
 import 'dart:io';
-import 'dart:ui' as ui;
-import 'package:agora_rtc_engine/agora_rtc_engine.dart';
+
+import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 // ignore: depend_on_referenced_packages
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
@@ -98,6 +97,7 @@ Future<bool> ensureCameraPermission({
             ElevatedButton(
               onPressed: () => Navigator.of(dialogCtx).pop(true),
               style: ElevatedButton.styleFrom(
+                minimumSize: const Size(0, 44),
                 backgroundColor: const Color(0xFF45A5C7),
                 foregroundColor: Colors.white,
               ),
@@ -176,9 +176,15 @@ class _AutoPermissionImagePickerPlatform extends ImagePickerPlatform {
     if (source == ImageSource.camera) {
       final granted = await ensureCameraPermission();
       if (!granted) return null;
+      if (_useInAppCamera) return WindowsWebcamCameraDelegate().takePhoto();
     }
     return _inner.getImageFromSource(source: source, options: options);
   }
+
+  /// Android memakai kamera di dalam aplikasi (paket `camera`), bukan intent
+  /// ke aplikasi kamera HP yang bisa membuat aplikasi crash/restart.
+  bool get _useInAppCamera =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
   Future<XFile?> getImage({
@@ -191,6 +197,7 @@ class _AutoPermissionImagePickerPlatform extends ImagePickerPlatform {
     if (source == ImageSource.camera) {
       final granted = await ensureCameraPermission();
       if (!granted) return null;
+      if (_useInAppCamera) return WindowsWebcamCameraDelegate().takePhoto();
     }
     // ignore: deprecated_member_use
     return _inner.getImage(
@@ -348,14 +355,11 @@ class _WebcamCaptureDialog extends StatefulWidget {
 }
 
 class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
-  final GlobalKey _boundaryKey = GlobalKey();
-  RtcEngine? _engine;
+  CameraController? _controller;
   bool _isReady = false;
   bool _isCapturing = false;
+  int _quarterTurns = 0;
   String? _errorMsg;
-
-  String get _appId =>
-      dotenv.env['AGORA_APP_ID']?.trim() ?? '1e904bb7ecdd4888983aa1498b70b0ca';
 
   @override
   void initState() {
@@ -365,24 +369,24 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
 
   Future<void> _initWebcam() async {
     try {
-      final engine = createAgoraRtcEngine();
-      await engine.initialize(
-        RtcEngineContext(
-          appId: _appId,
-          channelProfile: ChannelProfileType.channelProfileCommunication,
-        ),
-      );
-      await engine.enableVideo();
-      await engine.startPreview();
-      if (mounted) {
-        setState(() {
-          _engine = engine;
-          _isReady = true;
-        });
-      } else {
-        await engine.stopPreview();
-        await engine.release();
+      final cams = await availableCameras();
+      if (cams.isEmpty) {
+        throw Exception('Kamera tidak ditemukan pada perangkat ini.');
       }
+      final controller = CameraController(
+        cams.first,
+        ResolutionPreset.medium,
+        enableAudio: false,
+      );
+      await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _controller = controller;
+        _isReady = true;
+      });
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -393,51 +397,50 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
   }
 
   Future<void> _releaseEngine() async {
-    final eng = _engine;
-    _engine = null;
-    if (eng != null) {
-      try {
-        await eng.stopPreview();
-      } catch (_) {}
-      try {
-        await eng.release();
-      } catch (_) {}
-    }
+    final c = _controller;
+    _controller = null;
+    _isReady = false;
+    try {
+      await c?.dispose();
+    } catch (_) {}
   }
 
   @override
   void dispose() {
-    _releaseEngine();
+    final c = _controller;
+    _controller = null;
+    c?.dispose();
     super.dispose();
   }
 
-  Future<void> _capturePhoto() async {
-    if (_isCapturing || !_isReady) return;
-    setState(() => _isCapturing = true);
-
+  /// Memutar hasil foto sesuai tombol "Putar" (kelipatan 90 derajat).
+  Future<String> _rotateSavedPhoto(String path, int turns) async {
     try {
-      final boundary = _boundaryKey.currentContext?.findRenderObject()
-          as RenderRepaintBoundary?;
-      if (boundary == null) {
-        throw Exception('Preview kamera belum siap.');
+      final bytes = await File(path).readAsBytes();
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null) return path;
+      final baked = img.bakeOrientation(decoded);
+      final rotated = img.copyRotate(baked, angle: 90 * turns);
+      final out = '${path}_rot.jpg';
+      await File(out).writeAsBytes(img.encodeJpg(rotated, quality: 90));
+      return out;
+    } catch (_) {
+      return path;
+    }
+  }
+
+  Future<void> _capturePhoto() async {
+    final c = _controller;
+    if (_isCapturing || !_isReady || c == null) return;
+    setState(() => _isCapturing = true);
+    try {
+      final shot = await c.takePicture();
+      var path = shot.path;
+      if (_quarterTurns % 4 != 0) {
+        path = await _rotateSavedPhoto(shot.path, _quarterTurns % 4);
       }
-
-      final ui.Image image = await boundary.toImage(pixelRatio: 1.5);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) {
-        throw Exception('Gagal mengonversi gambar kamera.');
-      }
-
-      final bytes = byteData.buffer.asUint8List();
-      final filePath =
-          '${Directory.systemTemp.path}${Platform.pathSeparator}halopet_cam_${DateTime.now().millisecondsSinceEpoch}.png';
-      final file = File(filePath);
-      await file.writeAsBytes(bytes, flush: true);
-
       await _releaseEngine();
-      if (mounted) {
-        Navigator.of(context).pop(XFile(file.path));
-      }
+      if (mounted) Navigator.of(context).pop(XFile(path));
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -519,6 +522,7 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
                                   ),
                                   const SizedBox(height: 16),
                                   OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                                     onPressed: _fallbackGallery,
                                     icon: const Icon(Icons.photo_library_outlined,
                                         color: Colors.white),
@@ -531,15 +535,10 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
                               ),
                             ),
                           )
-                        : (_isReady && _engine != null)
-                            ? RepaintBoundary(
-                                key: _boundaryKey,
-                                child: AgoraVideoView(
-                                  controller: VideoViewController(
-                                    rtcEngine: _engine!,
-                                    canvas: const VideoCanvas(uid: 0),
-                                  ),
-                                ),
+                        : (_isReady && _controller != null)
+                            ? RotatedBox(
+                                quarterTurns: _quarterTurns,
+                                child: CameraPreview(_controller!),
                               )
                             : const Center(
                                 child: Column(
@@ -563,7 +562,17 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  IconButton(
+                    tooltip: 'Putar',
+                    onPressed: _isReady
+                        ? () => setState(
+                            () => _quarterTurns = (_quarterTurns + 1) % 4)
+                        : null,
+                    icon: const Icon(Icons.screen_rotation_alt_rounded,
+                        color: Colors.white70),
+                  ),
                   TextButton.icon(
+                    style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
                     onPressed: _fallbackGallery,
                     icon: const Icon(Icons.folder_open,
                         color: Colors.white70, size: 18),
@@ -584,6 +593,7 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
+                minimumSize: const Size(0, 44),
                       backgroundColor: const Color(0xFF45A5C7),
                       padding: const EdgeInsets.symmetric(
                           horizontal: 24, vertical: 14),

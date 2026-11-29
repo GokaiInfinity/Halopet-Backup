@@ -141,7 +141,7 @@ Future<void> _installWindowsKeyboardGuard() async {
             pressed[pk.usbHidUsage] = hw.lookUpLayout(pk)!.keyId;
           }
         }
-        return <String, dynamic>{'handled': false};
+        return <String, dynamic>{'handled': false}; 
       }
     });
   }
