@@ -1,8 +1,10 @@
 import 'dart:io';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:halopet_mobile/services/supabase_storage_service.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
@@ -157,10 +159,33 @@ class _PetAddWizardScreenState extends State<PetAddWizardScreen> {
   String microchipId = '';
   String bloodType = 'Masih Rahasia Nih 🤫✨';
 
+  Future<bool> _ensureCameraPermission() async {
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS)) {
+      final status = await Permission.camera.request();
+      if (!status.isGranted) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Izin kamera diperlukan untuk mengambil foto.'),
+            ),
+          );
+        }
+        return false;
+      }
+    }
+    return true;
+  }
+
   Future<void> _pickImage(ImageSource source) async {
+    if (source == ImageSource.camera) {
+      final ok = await _ensureCameraPermission();
+      if (!ok) return;
+    }
     final picker = ImagePicker();
     try {
-      final pickedFile = await picker.pickImage(source: source);
+      final pickedFile = await picker.pickImage(source: source, imageQuality: 85);
       if (pickedFile != null) {
         setState(() {
           petPhoto = pickedFile.path;
@@ -169,7 +194,7 @@ class _PetAddWizardScreenState extends State<PetAddWizardScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Fitur kamera tidak didukung di perangkat ini. Silakan pilih dari Galeri.')),
+          SnackBar(content: Text('Gagal mengambil foto: $e')),
         );
       }
     }
@@ -190,9 +215,12 @@ class _PetAddWizardScreenState extends State<PetAddWizardScreen> {
   }
 
   Future<void> _pickAdditionalImageCamera() async {
+    final ok = await _ensureCameraPermission();
+    if (!ok) return;
     final picker = ImagePicker();
     try {
-      final pickedFile = await picker.pickImage(source: ImageSource.camera);
+      final pickedFile =
+          await picker.pickImage(source: ImageSource.camera, imageQuality: 85);
       if (pickedFile != null) {
         setState(() {
           if (additionalPhotos.length < 10) {
@@ -203,7 +231,7 @@ class _PetAddWizardScreenState extends State<PetAddWizardScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Fitur kamera tidak didukung di perangkat ini. Silakan pilih dari Galeri.')),
+          SnackBar(content: Text('Gagal mengambil foto: $e')),
         );
       }
     }

@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../providers/pet_provider.dart';
 import '../../app/routes.dart';
+import '../../services/consultation_service.dart';
 
 enum QuestionType { text, radio, checkbox, yesNo, subYesNo }
 
@@ -207,6 +208,42 @@ final Map<String, Map<String, List<ConsultationQuestion>>> serviceConfig = {
 class ConsultationWizardScreen extends StatefulWidget {
   const ConsultationWizardScreen({super.key});
 
+  /// Mengevaluasi jawaban kuesioner skrining untuk mendeteksi kondisi gawat darurat (red flags).
+  static bool evaluateEmergencyAnswers(Map<String, dynamic> answers) {
+    if (answers.isEmpty) return false;
+
+    // 1. Cek indikator boolean darurat pada kuesioner terstruktur
+    if (answers['kemungkinan_keracunan'] == true ||
+        answers['darah_lendir_feses'] == true) {
+      return true;
+    }
+
+    // 2. Cek kata kunci darurat via ConsultationService.triage pada semua jawaban teks & list
+    final triageService = ConsultationService();
+    for (final entry in answers.entries) {
+      final val = entry.value;
+      if (val is String && val.trim().isNotEmpty) {
+        if (triageService.triage(val)['is_emergency'] == true) {
+          return true;
+        }
+        // Deteksi muntah darah pada kuesioner pencernaan
+        if (entry.key == 'isi_muntah' && val.toLowerCase().contains('darah')) {
+          return true;
+        }
+      } else if (val is List) {
+        for (final item in val) {
+          final text = item?.toString() ?? '';
+          if (text.isNotEmpty &&
+              triageService.triage(text)['is_emergency'] == true) {
+            return true;
+          }
+        }
+      }
+    }
+
+    return false;
+  }
+
   @override
   State<ConsultationWizardScreen> createState() =>
       _ConsultationWizardScreenState();
@@ -255,7 +292,9 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
       return;
     }
     if (_currentPage == 0 && selectedPet != null) {
-      final species = (selectedPet!['species'] as String).toLowerCase();
+      final species = (selectedPet!['species'] ?? selectedPet!['type'] ?? '')
+          .toString()
+          .toLowerCase();
       if (species != 'anjing' && species != 'kucing') {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Layanan saat ini hanya untuk Anjing dan Kucing.')));
@@ -1286,7 +1325,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Fitur kamera tidak didukung di perangkat ini (Windows/Desktop). Silakan pilih dari Galeri.')),
+          SnackBar(content: Text('Gagal membuka kamera/galeri: $e')),
         );
       }
     }
@@ -1437,7 +1476,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(selectedPet!['name'] as String,
+                          Text((selectedPet!['name'] ?? '-').toString(),
                               style: const TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 18)),
                           Text(
@@ -1545,7 +1584,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
   }
 
   bool _isEmergency() {
-    return false;
+    return ConsultationWizardScreen.evaluateEmergencyAnswers(formAnswers);
   }
 
   void _goToDoctorList() {

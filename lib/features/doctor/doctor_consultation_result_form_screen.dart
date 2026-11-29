@@ -130,12 +130,32 @@ class _DoctorConsultationResultFormScreenState
     });
   }
 
+  void _removeMedicine(int index) {
+    if (index < 0 || index >= _medicines.length) return;
+    final removed = _medicines.removeAt(index);
+    for (final ctrl in removed.values) {
+      ctrl.dispose();
+    }
+    setState(() {});
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final rawCid = widget.args['id'] ?? widget.args['consultation_id'];
+    final cid = rawCid is num ? rawCid.toInt() : int.tryParse(rawCid?.toString() ?? '');
+    if (cid == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('ID konsultasi tidak valid.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     setState(() => _isLoading = true);
     try {
-      final cid = (widget.args['id'] ?? widget.args['consultation_id']) as int;
       final provider = context.read<ConsultationProvider>();
 
       // Save consultation result
@@ -289,8 +309,7 @@ class _DoctorConsultationResultFormScreenState
                                 IconButton(
                                   icon: const Icon(Icons.delete,
                                       color: Colors.red),
-                                  onPressed: () =>
-                                      setState(() => _medicines.removeAt(idx)),
+                                  onPressed: () => _removeMedicine(idx),
                                 )
                             ],
                           ),

@@ -33,13 +33,21 @@ app.get('/', (req, res) => {
  */
 app.post('/api/payment/token', async (req, res) => {
   try {
-    const { order_id, gross_amount, customer_details, item_details } = req.body;
+    const { order_id, gross_amount, customer_details, item_details } = req.body || {};
+
+    const parsedAmount = Number(gross_amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'gross_amount harus berupa angka valid lebih besar dari 0',
+      });
+    }
 
     // Minimum parameter requirements for Midtrans
     const parameter = {
       transaction_details: {
         order_id: order_id || `HALOPET-${Date.now()}`,
-        gross_amount: gross_amount
+        gross_amount: Math.round(parsedAmount)
       },
       credit_card: {
         secure: true

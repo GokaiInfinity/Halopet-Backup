@@ -1,8 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../../app/routes.dart';
+import '../../../database/database_helper.dart';
+import '../../../providers/auth_provider.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
-  const ResetPasswordScreen({super.key});
+  final String email;
+  final int? userId;
+
+  const ResetPasswordScreen({
+    super.key,
+    this.email = '',
+    this.userId,
+  });
 
   @override
   State<ResetPasswordScreen> createState() => _ResetPasswordScreenState();
@@ -13,6 +23,119 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   final pass2 = TextEditingController();
   bool obscure1 = true;
   bool obscure2 = true;
+  bool _isSaving = false;
+
+  bool get _hasMinLength => pass1.text.length >= 8;
+  bool get _hasUpperAndLower =>
+      pass1.text.contains(RegExp(r'[A-Z]')) &&
+      pass1.text.contains(RegExp(r'[a-z]'));
+  bool get _hasDigit => pass1.text.contains(RegExp(r'[0-9]'));
+
+  @override
+  void initState() {
+    super.initState();
+    pass1.addListener(() => setState(() {}));
+    pass2.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    pass1.dispose();
+    pass2.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveNewPassword() async {
+    final newPass = pass1.text;
+    final confirmPass = pass2.text;
+
+    if (newPass.isEmpty || !_hasMinLength) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Kata sandi baru minimal 8 karakter.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    if (!_hasUpperAndLower || !_hasDigit) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Kata sandi harus mengandung huruf besar, huruf kecil, dan minimal 1 angka.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    if (newPass != confirmPass) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Konfirmasi kata sandi tidak cocok.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      int? targetUserId = widget.userId;
+      if (targetUserId == null && widget.email.isNotEmpty) {
+        final db = await DatabaseHelper.instance.database;
+        final rows = await db.query(
+          'users',
+          columns: ['id'],
+          where: 'LOWER(email) = ?',
+          whereArgs: [widget.email.trim().toLowerCase()],
+          limit: 1,
+        );
+        if (rows.isNotEmpty) {
+          targetUserId = (rows.first['id'] as num).toInt();
+        }
+      }
+
+      if (targetUserId == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Akun pengguna tidak ditemukan.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+
+      final success = await context.read<AuthProvider>().changePassword(
+            userId: targetUserId,
+            newPassword: newPass,
+          );
+
+      if (mounted) {
+        if (success) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru Anda.'),
+              backgroundColor: Color(0xFF2E7D32),
+            ),
+          );
+          Navigator.pushNamedAndRemoveUntil(context, AppRoutes.login, (_) => false);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Gagal memperbarui kata sandi.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -123,15 +246,14 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF0F2646))),
             const SizedBox(height: 12),
-            _buildCheckItem('Minimal 8 karakter', true),
+            _buildCheckItem('Minimal 8 karakter', _hasMinLength),
             const SizedBox(height: 8),
-            _buildCheckItem('Huruf besar dan huruf kecil', true),
+            _buildCheckItem('Huruf besar dan huruf kecil', _hasUpperAndLower),
             const SizedBox(height: 8),
-            _buildCheckItem('Minimal 1 angka', false),
+            _buildCheckItem('Minimal 1 angka', _hasDigit),
             const SizedBox(height: 32),
             ElevatedButton(
-              onPressed: () =>
-                  Navigator.pushReplacementNamed(context, AppRoutes.login),
+              onPressed: _isSaving ? null : _saveNewPassword,
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 50),
                 backgroundColor: const Color(0xFF45A5C7),
@@ -139,11 +261,20 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     borderRadius: BorderRadius.circular(12)),
                 elevation: 0,
               ),
-              child: const Text('Simpan kata sandi',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16)),
+              child: _isSaving
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Simpan kata sandi',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16)),
             ),
             const SizedBox(height: 24),
             Container(

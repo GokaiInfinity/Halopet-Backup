@@ -19,11 +19,27 @@ class _MonitoringLogScreenState extends State<MonitoringLogScreen> {
 
   bool _isLoading = false;
 
+  @override
+  void dispose() {
+    _appetiteController.dispose();
+    _activityController.dispose();
+    _conditionController.dispose();
+    _symptomsController.dispose();
+    super.dispose();
+  }
+
   Future<void> _submitLog() async {
     if (!_formKey.currentState!.validate()) return;
+    final rawCid = widget.args['id'];
+    final cid = rawCid is num ? rawCid.toInt() : int.tryParse(rawCid?.toString() ?? '');
+    if (cid == null || cid <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ID konsultasi tidak valid.')),
+      );
+      return;
+    }
     setState(() => _isLoading = true);
     try {
-      final cid = widget.args['id'] as int;
       final provider = context.read<ConsultationProvider>();
 
       await provider.addMonitoringLog(cid, {
@@ -88,27 +104,28 @@ class _MonitoringLogScreenState extends State<MonitoringLogScreen> {
                     separatorBuilder: (_, __) => const Divider(height: 32),
                     itemBuilder: (context, index) {
                       final log = logs[index];
+                      final dateText = (log['date'] ?? '-').toString();
+                      final condition = (log['condition'] ?? '').toString().trim();
+                      final appetite = (log['appetite'] ?? '').toString().trim();
+                      final activity = (log['activity'] ?? '').toString().trim();
+                      final symptoms = (log['symptoms'] ?? '').toString().trim();
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Tanggal: ${log['date']}',
+                          Text('Tanggal: $dateText',
                               style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 12,
                                   color: Color(0xFF7A93AA))),
                           const SizedBox(height: 8),
-                          if ((log['condition'] as String).isNotEmpty)
-                            _buildLogItem(
-                                'Kondisi Umum', log['condition'] as String),
-                          if ((log['appetite'] as String).isNotEmpty)
-                            _buildLogItem(
-                                'Nafsu Makan', log['appetite'] as String),
-                          if ((log['activity'] as String).isNotEmpty)
-                            _buildLogItem(
-                                'Aktivitas', log['activity'] as String),
-                          if ((log['symptoms'] as String).isNotEmpty)
-                            _buildLogItem(
-                                'Gejala Lain', log['symptoms'] as String),
+                          if (condition.isNotEmpty)
+                            _buildLogItem('Kondisi Umum', condition),
+                          if (appetite.isNotEmpty)
+                            _buildLogItem('Nafsu Makan', appetite),
+                          if (activity.isNotEmpty)
+                            _buildLogItem('Aktivitas', activity),
+                          if (symptoms.isNotEmpty)
+                            _buildLogItem('Gejala Lain', symptoms),
                         ],
                       );
                     },

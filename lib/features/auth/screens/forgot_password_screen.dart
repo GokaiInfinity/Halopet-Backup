@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../app/routes.dart';
+import '../../../database/database_helper.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -10,6 +12,93 @@ class ForgotPasswordScreen extends StatefulWidget {
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final email = TextEditingController();
+  bool _isSending = false;
+
+  @override
+  void dispose() {
+    email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendResetOtp() async {
+    final input = email.text.trim();
+    if (input.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Harap masukkan email atau nomor telepon')),
+      );
+      return;
+    }
+
+    setState(() => _isSending = true);
+    try {
+      final userRow = await DatabaseHelper.instance.preparePasswordResetOtp(input);
+      if (userRow == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Email atau nomor telepon tidak terdaftar.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+
+      final targetEmail = (userRow['email'] as String).trim().toLowerCase();
+      final userId = (userRow['id'] as num).toInt();
+      final inAuth = userRow['in_auth'] == true;
+
+      if (inAuth) {
+        await Supabase.instance.client.auth.resend(
+          type: OtpType.signup,
+          email: targetEmail,
+        );
+      } else {
+        await Supabase.instance.client.auth.signUp(
+          email: targetEmail,
+          password: 'ResetTempPass123!',
+        );
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Kode OTP telah dikirim ke $targetEmail.'),
+            backgroundColor: const Color(0xFF2E7D32),
+          ),
+        );
+        Navigator.pushNamed(
+          context,
+          AppRoutes.otp,
+          arguments: {
+            'email': targetEmail,
+            'role': 'reset_password',
+            'userId': userId,
+          },
+        );
+      }
+    } on AuthException catch (e) {
+      if (mounted) {
+        String msg = e.message;
+        if (msg.toLowerCase().contains('rate limit')) {
+          msg = 'Batas pengiriman email Supabase tercapai (maks 3 email/jam). Harap tunggu atau aktifkan Custom SMTP di Supabase.';
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal mengirim OTP: $msg'), backgroundColor: Colors.red),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal mengirim OTP: $e'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSending = false);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -87,15 +176,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             ),
             const SizedBox(height: 32),
             ElevatedButton(
-              onPressed: () {
-                if (email.text.isNotEmpty) {
-                  Navigator.pushNamed(context, AppRoutes.otp, arguments: {'email': email.text});
-                } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Harap masukkan email atau nomor telepon')),
-                  );
-                }
-              },
+              onPressed: _isSending ? null : _sendResetOtp,
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(double.infinity, 50),
                 backgroundColor: const Color(0xFF45A5C7),
@@ -103,11 +184,20 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     borderRadius: BorderRadius.circular(12)),
                 elevation: 0,
               ),
-              child: const Text('Kirim kode OTP',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16)),
+              child: _isSending
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Kirim kode OTP',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16)),
             ),
             const SizedBox(height: 24),
             Column(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../app/routes.dart';
+import '../../../database/database_helper.dart';
 import '../../../providers/auth_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../services/email_service.dart';
@@ -13,6 +14,7 @@ class OtpScreen extends StatefulWidget {
   final String name;
   final String password;
   final String role;
+  final int? userId;
   final Map<String, dynamic>? doctorData;
   final Map<String, dynamic>? adminData;
 
@@ -24,6 +26,7 @@ class OtpScreen extends StatefulWidget {
     this.name = '',
     this.password = '',
     this.role = 'owner',
+    this.userId,
     this.doctorData,
     this.adminData,
   });
@@ -33,10 +36,10 @@ class OtpScreen extends StatefulWidget {
 }
 
 class _OtpScreenState extends State<OtpScreen> {
-  final List<TextEditingController> _controllers = List.generate(8, (_) => TextEditingController());
-  final List<FocusNode> _focusNodes = List.generate(8, (_) => FocusNode());
+  final List<TextEditingController> _controllers = List.generate(6, (_) => TextEditingController());
+  final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
   Timer? _timer;
-  int _secondsRemaining = 30;
+  int _secondsRemaining = 60;
   bool _isResending = false;
   bool _isVerifying = false;
 
@@ -46,7 +49,7 @@ class _OtpScreenState extends State<OtpScreen> {
     _startTimer();
   }
 
-  void _startTimer([int seconds = 30]) {
+  void _startTimer([int seconds = 60]) {
     setState(() => _secondsRemaining = seconds);
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -64,11 +67,18 @@ class _OtpScreenState extends State<OtpScreen> {
     
     try {
       final cleanEmail = widget.email.trim().toLowerCase();
+      try {
+        final db = await DatabaseHelper.instance.database;
+        await db.execute(
+          'UPDATE auth.users SET email_confirmed_at = NULL, confirmation_sent_at = NULL WHERE LOWER(email) = ?',
+          [cleanEmail],
+        );
+      } catch (_) {}
       await Supabase.instance.client.auth.resend(
         type: OtpType.signup,
         email: cleanEmail,
       );
-      _startTimer(30);
+      _startTimer(60);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -112,7 +122,7 @@ class _OtpScreenState extends State<OtpScreen> {
 
   void _onChanged(String value, int index) {
     if (value.isNotEmpty) {
-      if (index < 7) {
+      if (index < 5) {
         _focusNodes[index + 1].requestFocus();
       } else {
         _focusNodes[index].unfocus();
@@ -126,6 +136,12 @@ class _OtpScreenState extends State<OtpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    while (_controllers.length > 6) {
+      _controllers.removeLast().dispose();
+    }
+    while (_focusNodes.length > 6) {
+      _focusNodes.removeLast().dispose();
+    }
     return Stack(
       children: [
         Scaffold(
@@ -182,10 +198,10 @@ class _OtpScreenState extends State<OtpScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: List.generate(
-                8,
+                6,
                 (index) => Container(
-                  width: 38,
-                  height: 50,
+                  width: 48,
+                  height: 54,
                   decoration: BoxDecoration(
                     color: Colors.white,
                     border: Border.all(
@@ -309,6 +325,21 @@ class _OtpScreenState extends State<OtpScreen> {
 
                         if (res.user != null || res.session != null) {
                           final auth = context.read<AuthProvider>();
+
+                          if (widget.role == 'reset_password') {
+                            if (mounted) setState(() => _isVerifying = false);
+                            if (mounted) {
+                              Navigator.pushReplacementNamed(
+                                context,
+                                AppRoutes.resetPassword,
+                                arguments: {
+                                  'email': widget.email.trim().toLowerCase(),
+                                  'userId': widget.userId,
+                                },
+                              );
+                            }
+                            return;
+                          }
 
                           // Periksa apakah registrasi untuk Dokter atau Pemilik Hewan
                           if (widget.role == 'doctor' && widget.doctorData != null) {

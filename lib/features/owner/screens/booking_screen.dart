@@ -30,6 +30,12 @@ class _BookingScreenState extends State<BookingScreen> {
     load();
   }
 
+  @override
+  void dispose() {
+    complaint.dispose();
+    super.dispose();
+  }
+
   Future<void> load() async {
     try {
       final user = context.read<AuthProvider>().user;
@@ -164,7 +170,13 @@ class _BookingScreenState extends State<BookingScreen> {
     }
 
     // Double check availability and expiration to prevent race conditions
-    final selectedSchedule = schedules.firstWhere((s) => s['id'] == scheduleId);
+    final schedIdx = schedules.indexWhere((s) => s['id'] == scheduleId);
+    if (schedIdx == -1) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Jadwal yang dipilih tidak ditemukan. Silakan pilih ulang.')));
+      return;
+    }
+    final selectedSchedule = schedules[schedIdx];
     if (selectedSchedule['status'] != 'available' ||
         DatabaseHelper.isScheduleExpired(
             selectedSchedule['date']?.toString() ?? '',

@@ -12,6 +12,7 @@ import 'providers/auth_provider.dart';
 import 'providers/consultation_provider.dart';
 import 'providers/doctor_provider.dart';
 import 'providers/pet_provider.dart';
+import 'utils/windows_camera_delegate.dart';
 
 /// Mencegah bug assertion `HardwareKeyboard` di Flutter Windows Desktop
 /// (saat Alt-Tab atau melepas tombol Shift sebelum huruf/simbol) yang membuat
@@ -151,6 +152,7 @@ Future<void> _installWindowsKeyboardGuard() async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerWindowsCameraDelegate();
   await _installWindowsKeyboardGuard();
 
   // Tangani bug assertion internal Flutter Windows Desktop saat Alt-Tab / pergantian jendela

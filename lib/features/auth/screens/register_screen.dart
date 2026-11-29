@@ -15,9 +15,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final phone = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
+  final confirmPassword = TextEditingController();
   final address = TextEditingController();
   bool obscure = true;
+  bool obscureConfirm = true;
   bool agreeToTerms = false;
+
+  @override
+  void dispose() {
+    name.dispose();
+    phone.dispose();
+    email.dispose();
+    password.dispose();
+    confirmPassword.dispose();
+    address.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -115,7 +128,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> submit() async {
-    form.currentState?.validate();
+    final isValid = form.currentState?.validate() ?? false;
 
     final List<String> missingFields = [];
     if (name.text.trim().isEmpty) {
@@ -134,13 +147,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
     if (password.text.isEmpty) {
       missingFields.add('Kata sandi');
+    } else if (password.text.length < 8) {
+      missingFields.add('Kata sandi (minimal 8 karakter)');
+    }
+    if (confirmPassword.text.isEmpty) {
+      missingFields.add('Konfirmasi kata sandi');
+    } else if (confirmPassword.text != password.text) {
+      missingFields.add('Konfirmasi kata sandi (tidak cocok)');
     }
     if (!agreeToTerms) {
       missingFields.add('Persetujuan Syarat & Ketentuan serta Kebijakan Privasi');
     }
 
-    if (missingFields.isNotEmpty) {
-      _showMissingFieldsAlert(missingFields);
+    if (missingFields.isNotEmpty || !isValid) {
+      if (missingFields.isNotEmpty) {
+        _showMissingFieldsAlert(missingFields);
+      }
       return;
     }
     
@@ -229,6 +251,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   'Email', 'nama@email.com', Icons.email_outlined, email,
                   keyboardType: TextInputType.emailAddress),
               _buildPasswordField(),
+              _buildConfirmPasswordField(),
               const SizedBox(height: 8),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -390,7 +413,57 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
             validator: (v) {
               if (v == null || v.isEmpty) return 'Wajib diisi';
-              if (v.length < 8) return 'Minimal 8 karakter';
+              if (v.length < 8) return 'Kata sandi minimal 8 karakter';
+              return null;
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConfirmPasswordField() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Konfirmasi kata sandi',
+              style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F2646))),
+          const SizedBox(height: 8),
+          TextFormField(
+            controller: confirmPassword,
+            obscureText: obscureConfirm,
+            decoration: InputDecoration(
+              hintText: 'Ulangi kata sandi',
+              hintStyle: const TextStyle(color: Color(0xFFB0C4D9)),
+              prefixIcon:
+                  const Icon(Icons.lock_outline, color: Color(0xFF7A93AA)),
+              suffixIcon: IconButton(
+                onPressed: () =>
+                    setState(() => obscureConfirm = !obscureConfirm),
+                icon: Icon(
+                    obscureConfirm
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    color: const Color(0xFF7A93AA)),
+              ),
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Color(0xFFE0E5EC))),
+              enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Color(0xFFE0E5EC))),
+              focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Color(0xFF45A5C7))),
+            ),
+            validator: (v) {
+              if (v == null || v.isEmpty) return 'Wajib diisi';
+              if (v != password.text) return 'Konfirmasi kata sandi tidak cocok';
               return null;
             },
           ),

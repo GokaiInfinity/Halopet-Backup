@@ -21,12 +21,25 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
   double _ratingQuality = 5;
   bool _isLoading = false;
 
+  @override
+  void dispose() {
+    _reviewController.dispose();
+    super.dispose();
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    final rawCid = widget.args['id'];
+    final cid = rawCid is num ? rawCid.toInt() : int.tryParse(rawCid?.toString() ?? '');
+    if (cid == null || cid <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ID konsultasi tidak valid.')),
+      );
+      return;
+    }
     setState(() => _isLoading = true);
 
     try {
-      final cid = widget.args['id'] as int;
       final provider = context.read<ConsultationProvider>();
 
       await provider.submitReview(cid, {

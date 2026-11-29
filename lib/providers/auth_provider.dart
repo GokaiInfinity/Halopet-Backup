@@ -48,25 +48,48 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final cleanEmail = email.trim().toLowerCase();
-      final AuthResponse res = await Supabase.instance.client.auth.signInWithPassword(
-        email: cleanEmail,
-        password: password,
-      );
-      
-      if (res.user == null) {
-        error = 'Login Supabase gagal.';
+      final db = await DatabaseHelper.instance.database;
+
+      // 1. Cek kecocokan langsung dengan tabel public.users (password_hash SHA-256)
+      Map<String, Object?>? matchedRow =
+          await DatabaseHelper.instance.login(cleanEmail, password);
+
+      // 2. Sinkronisasi sesi Supabase Auth (jika tersedia)
+      final supabaseEmail = (matchedRow?['email']?.toString().trim().toLowerCase().isNotEmpty == true)
+          ? matchedRow!['email'].toString().trim().toLowerCase()
+          : cleanEmail;
+      AuthException? supabaseAuthError;
+      try {
+        final AuthResponse res = await Supabase.instance.client.auth.signInWithPassword(
+          email: supabaseEmail,
+          password: password,
+        );
+        if (matchedRow == null && res.user != null) {
+          final rows = await db.query('users', where: 'LOWER(email) = ?', whereArgs: [supabaseEmail]);
+          if (rows.isNotEmpty) {
+            matchedRow = rows.first;
+          }
+        }
+      } on AuthException catch (e) {
+        supabaseAuthError = e;
+      } catch (_) {
+        // Lanjutkan jika sudah cocok di tabel public.users
+      }
+
+      if (matchedRow == null) {
+        if (supabaseAuthError != null) {
+          if (supabaseAuthError.message.toLowerCase().contains('invalid login credentials')) {
+            error = 'Email atau kata sandi yang Anda masukkan salah.';
+          } else {
+            error = supabaseAuthError.message;
+          }
+        } else {
+          error = 'Email atau kata sandi yang Anda masukkan salah.';
+        }
         return false;
       }
 
-      // Fetch user profile from public.users using email
-      final db = await DatabaseHelper.instance.database;
-      final rows = await db.query('users', where: 'LOWER(email) = ?', whereArgs: [cleanEmail]);
-      
-      if (rows.isEmpty) {
-        error = 'Profil pengguna tidak ditemukan di database.';
-        return false;
-      }
-      
+      final rows = [matchedRow];
       user = AppUser.fromMap(rows.first);
 
       // Verifikasi status akun admin oleh admin lain
@@ -277,9 +300,19 @@ class AuthProvider extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
+      final cleanEmail = email.toLowerCase().trim();
+      final existingUser = await DatabaseHelper.instance.checkUserExisting(
+        email: cleanEmail,
+        phone: phone.trim(),
+      );
+      if (existingUser != null) {
+        error = existingUser;
+        return false;
+      }
+
       // 1. Register to Supabase Auth
       await Supabase.instance.client.auth.signUp(
-        email: email,
+        email: cleanEmail,
         password: password,
       );
 

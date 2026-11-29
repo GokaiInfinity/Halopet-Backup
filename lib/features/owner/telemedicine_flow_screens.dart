@@ -17,6 +17,7 @@ import '../../database/database_helper.dart';
 import 'screens/chat_screen.dart' as chat_screen;
 import 'screens/owner_prescription_detail_screen.dart';
 import '../../utils/pdf_invoice_generator.dart' as pdf_gen;
+import '../../services/agora_token_helper.dart';
 import '../../services/midtrans_service.dart';
 
 // ==== MOCKUP 31: RUANG KONSULTASI CHAT ====
@@ -235,6 +236,22 @@ class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
 
   Future<void> _sendImage(ImageSource source) async {
     try {
+      if (source == ImageSource.camera &&
+          !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)) {
+        final status = await Permission.camera.request();
+        if (!status.isGranted) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Izin kamera diperlukan untuk mengambil foto.'),
+              ),
+            );
+          }
+          return;
+        }
+      }
       final picker = ImagePicker();
       XFile? pickedFile;
       try {
@@ -1552,17 +1569,25 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
   RtcEngine? _engine;
   int? _remoteUid;
   bool _localUserJoined = false;
+  bool _localPreviewReady = false;
   bool _muted = false;
   bool _videoDisabled = false;
   bool _isAgoraConfigured = false;
   bool _isInitializing = true;
+  bool _needsTokenUpdate = false;
+  bool _retriedWithoutToken = false;
   String _statusMessage = 'Menghubungkan ke ruang video call...';
   Timer? _timer;
   int _secondsElapsed = 0;
 
+  String _activeToken = '';
+  String _activeChannel = '';
+  String _activeCertificate = '';
+
   String get _appId => dotenv.env['AGORA_APP_ID']?.trim() ?? '';
-  String get _token => dotenv.env['AGORA_TOKEN']?.trim() ?? '';
-  String get _channelName {
+  String get _envToken => dotenv.env['AGORA_TOKEN']?.trim() ?? '';
+  String get _envCertificate => dotenv.env['AGORA_APP_CERTIFICATE']?.trim() ?? '';
+  String get _defaultChannelName {
     final customChannel = dotenv.env['AGORA_CHANNEL']?.trim();
     if (customChannel != null && customChannel.isNotEmpty) {
       return customChannel;
@@ -1570,6 +1595,9 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
     final cId = widget.args['consultation_id'] ?? widget.args['id'] ?? 'default';
     return 'halopet_consultation_$cId';
   }
+
+  String get _channelName =>
+      _activeChannel.isNotEmpty ? _activeChannel : _defaultChannelName;
 
   @override
   void initState() {
@@ -1588,6 +1616,51 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
     });
   }
 
+  Future<void> _resolveAgoraCredentials() async {
+    final remoteSettings = await DatabaseHelper.instance.getAgoraSettings();
+    final dbCert = (remoteSettings['agora_certificate'] ?? '').trim();
+    final dbToken = (remoteSettings['agora_token'] ?? '').trim();
+    final dbChannel = (remoteSettings['agora_channel'] ?? '').trim();
+
+    _activeCertificate = dbCert.isNotEmpty ? dbCert : _envCertificate;
+    _activeChannel = dbChannel.isNotEmpty ? dbChannel : _defaultChannelName;
+
+    // 1. Jika Primary Certificate (32 karakter) tersedia, buat token baru 24 jam otomatis
+    if (_activeCertificate.length == 32 && _appId.length == 32) {
+      _activeToken = AgoraTokenHelper.generateRtcToken006(
+        appId: _appId,
+        appCertificate: _activeCertificate,
+        channelName: _activeChannel,
+        uid: 0,
+      );
+      return;
+    }
+
+    // 2. Cek token dari Supabase DB terlebih dahulu
+    if (dbToken.isNotEmpty && !AgoraTokenHelper.isToken007Expired(dbToken, appId: _appId)) {
+      _activeToken = dbToken;
+      final embeddedCh = AgoraTokenHelper.extractChannelFromToken007(dbToken, appId: _appId);
+      if (embeddedCh != null && embeddedCh.isNotEmpty) {
+        _activeChannel = embeddedCh;
+      }
+      return;
+    }
+
+    // 3. Cek token dari .env
+    if (_envToken.isNotEmpty && !AgoraTokenHelper.isToken007Expired(_envToken, appId: _appId)) {
+      _activeToken = _envToken;
+      final embeddedCh = AgoraTokenHelper.extractChannelFromToken007(_envToken, appId: _appId);
+      if (embeddedCh != null && embeddedCh.isNotEmpty) {
+        _activeChannel = embeddedCh;
+      }
+      return;
+    }
+
+    // 4. Jika token .env sudah kedaluwarsa (>24 jam), coba tanpa token terlebih dahulu (Testing Mode)
+    _activeToken = '';
+    _retriedWithoutToken = true;
+  }
+
   Future<void> _initVideoCall() async {
     if (_appId.isEmpty) {
       setState(() {
@@ -1602,11 +1675,22 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
       final statuses = await [Permission.microphone, Permission.camera].request();
       if (statuses[Permission.camera]?.isGranted != true ||
           statuses[Permission.microphone]?.isGranted != true) {
-        setState(() {
-          _isInitializing = false;
-          _statusMessage = 'Izin kamera dan mikrofon belum diberikan.';
-        });
+        if (mounted) {
+          setState(() {
+            _isInitializing = false;
+            _statusMessage = 'Izin kamera dan mikrofon belum diberikan.';
+          });
+        }
         return;
+      }
+
+      await _resolveAgoraCredentials();
+
+      if (_engine != null) {
+        try {
+          await _engine!.leaveChannel();
+          await _engine!.release();
+        } catch (_) {}
       }
 
       _engine = createAgoraRtcEngine();
@@ -1623,6 +1707,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                 _localUserJoined = true;
                 _isAgoraConfigured = true;
                 _isInitializing = false;
+                _needsTokenUpdate = false;
                 _statusMessage = 'Menunggu pihak lain bergabung...';
               });
             }
@@ -1631,6 +1716,8 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
             if (mounted) {
               setState(() {
                 _remoteUid = remoteUid;
+                _isInitializing = false;
+                _needsTokenUpdate = false;
                 _statusMessage = '';
               });
             }
@@ -1643,9 +1730,40 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
               });
             }
           },
-          onError: (ErrorCodeType err, String msg) {
-            if (mounted) {
+          onTokenPrivilegeWillExpire: (RtcConnection connection, String token) {
+            if (_activeCertificate.length == 32 && _appId.length == 32) {
+              final fresh = AgoraTokenHelper.generateRtcToken006(
+                appId: _appId,
+                appCertificate: _activeCertificate,
+                channelName: _channelName,
+              );
+              _engine?.renewToken(fresh);
+            }
+          },
+          onConnectionStateChanged: (RtcConnection connection,
+              ConnectionStateType state, ConnectionChangedReasonType reason) {
+            if (!mounted) return;
+            if (reason == ConnectionChangedReasonType.connectionChangedInvalidToken ||
+                reason == ConnectionChangedReasonType.connectionChangedTokenExpired ||
+                reason == ConnectionChangedReasonType.connectionChangedRejectedByServer) {
+              _handleTokenFailure();
+            } else if (state == ConnectionStateType.connectionStateFailed) {
               setState(() {
+                _isInitializing = false;
+                _needsTokenUpdate = true;
+                _statusMessage =
+                    'Koneksi Agora gagal ($reason). Ketuk tombol di bawah untuk memperbarui Token/Certificate Agora.';
+              });
+            }
+          },
+          onError: (ErrorCodeType err, String msg) {
+            if (!mounted) return;
+            if (err == ErrorCodeType.errTokenExpired ||
+                err == ErrorCodeType.errInvalidToken) {
+              _handleTokenFailure();
+            } else {
+              setState(() {
+                _isInitializing = false;
                 _statusMessage = 'Agora Error: $err';
               });
             }
@@ -1656,8 +1774,15 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
       await _engine!.enableVideo();
       await _engine!.startPreview();
 
+      if (mounted) {
+        setState(() {
+          _localPreviewReady = true;
+          _isAgoraConfigured = true;
+        });
+      }
+
       await _engine!.joinChannel(
-        token: _token,
+        token: _activeToken,
         channelId: _channelName,
         uid: 0,
         options: const ChannelMediaOptions(
@@ -1666,6 +1791,19 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
           autoSubscribeVideo: true,
         ),
       );
+
+      // Guard timeout: jika dalam 6 detik onJoinChannelSuccess belum terpanggil
+      // (misalnya karena token di .env kedaluwarsa), hentikan spinner dan tampilkan tombol pengaturan token.
+      Future.delayed(const Duration(seconds: 6), () {
+        if (mounted && _isInitializing && !_localUserJoined) {
+          setState(() {
+            _isInitializing = false;
+            _needsTokenUpdate = true;
+            _statusMessage =
+                'Token sementara Agora di .env telah kedaluwarsa (>24 jam).\nKetuk tombol di bawah untuk memasukkan Primary Certificate atau Temp Token baru (otomatis tersinkron ke kedua HP).';
+          });
+        }
+      });
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -1674,6 +1812,171 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
         });
       }
     }
+  }
+
+  Future<void> _handleTokenFailure() async {
+    if (!_retriedWithoutToken) {
+      _retriedWithoutToken = true;
+      try {
+        await _engine?.leaveChannel();
+        await _engine?.joinChannel(
+          token: '',
+          channelId: _channelName,
+          uid: 0,
+          options: const ChannelMediaOptions(
+            clientRoleType: ClientRoleType.clientRoleBroadcaster,
+            autoSubscribeAudio: true,
+            autoSubscribeVideo: true,
+          ),
+        );
+        return;
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() {
+        _isInitializing = false;
+        _needsTokenUpdate = true;
+        _statusMessage =
+            'Token Agora kedaluwarsa (masa berlaku Temp Token 24 jam).\nKetuk tombol di bawah untuk memasukkan Primary Certificate atau Temp Token baru (otomatis tersinkron ke kedua HP).';
+      });
+    }
+  }
+
+  Future<void> _showAgoraConfigDialog() async {
+    final certCtrl = TextEditingController(text: _activeCertificate);
+    final tokenCtrl = TextEditingController(text: _activeToken);
+    final channelCtrl = TextEditingController(text: _channelName);
+    bool isSaving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(Icons.videocam_rounded, color: Color(0xFF2196F3)),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Pengaturan Token Video Call (Agora)',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F2646)),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEFF6FF),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                  ),
+                  child: const Text(
+                    'Pengaturan ini disimpan ke database Supabase sehingga otomatis berlaku untuk KEDUA handphone tanpa perlu install ulang APK.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF1E40AF), height: 1.35),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Opsi 1 (Rekomendasi Permanen): Primary Certificate',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF0F2646)),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Salin 32 karakter Primary Certificate dari console.agora.io agar aplikasi membuat token baru secara otomatis setiap panggilan (tidak pernah kedaluwarsa).',
+                  style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: certCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'Contoh: 7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d',
+                    isDense: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Divider(),
+                const SizedBox(height: 8),
+                const Text(
+                  'Opsi 2: Temp Token Agora (007...)',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF0F2646)),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: tokenCtrl,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    hintText: 'Tempel Temp Token (007eJxTY...)',
+                    isDense: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Nama Channel Agora',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF0F2646)),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: channelCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'halopet',
+                    isDense: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSaving ? null : () => Navigator.pop(dialogCtx),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      setDialogState(() => isSaving = true);
+                      await DatabaseHelper.instance.saveAgoraSettings(
+                        certificate: certCtrl.text.trim(),
+                        token: tokenCtrl.text.trim(),
+                        channel: channelCtrl.text.trim().isNotEmpty
+                            ? channelCtrl.text.trim()
+                            : 'halopet',
+                      );
+                      if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                      if (mounted) {
+                        setState(() {
+                          _isInitializing = true;
+                          _needsTokenUpdate = false;
+                          _localUserJoined = false;
+                          _retriedWithoutToken = false;
+                          _statusMessage = 'Menghubungkan ulang dengan konfigurasi baru...';
+                        });
+                        await _initVideoCall();
+                      }
+                    },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF2196F3),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: Text(
+                isSaving ? 'Menyimpan...' : 'Simpan & Hubungkan',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -1747,19 +2050,39 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                         height: 24,
                         child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF38BDF8)),
                       )
-                    else
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.black45,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          _statusMessage,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Color(0xFFFDBA74), fontSize: 12),
+                    else ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.black45,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Text(
+                            _statusMessage,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Color(0xFFFDBA74), fontSize: 12, height: 1.4),
+                          ),
                         ),
                       ),
+                      if (_needsTokenUpdate) ...[
+                        const SizedBox(height: 14),
+                        ElevatedButton.icon(
+                          onPressed: _showAgoraConfigDialog,
+                          icon: const Icon(Icons.key_rounded, color: Colors.white, size: 18),
+                          label: const Text(
+                            'Perbarui Token / Certificate Agora',
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF2196F3),
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ],
+                    ],
                   ],
                 ),
               ),
@@ -1810,7 +2133,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: _isAgoraConfigured && _localUserJoined && !_videoDisabled && _engine != null
+                child: (_localPreviewReady || _localUserJoined) && !_videoDisabled && _engine != null
                     ? AgoraVideoView(
                         controller: VideoViewController(
                           rtcEngine: _engine!,
@@ -1877,7 +2200,11 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(width: 48), // Balance for back button
+                  IconButton(
+                    icon: const Icon(Icons.settings_outlined, color: Colors.white70, size: 24),
+                    tooltip: 'Pengaturan Token Agora',
+                    onPressed: _showAgoraConfigDialog,
+                  ),
                 ],
               ),
             ),
@@ -2170,22 +2497,21 @@ class _PaymentScreenState extends State<PaymentScreen> {
       }
 
       if (data['status'] == 'success') {
-        final redirectUrl = data['redirect_url'];
-        final uri = Uri.parse(redirectUrl);
-        
-        if (await canLaunchUrl(uri)) {
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-          
-          // Tampilkan dialog konfirmasi pembayaran simulasi setelah browser dibuka/kembali ke app
-          if (mounted) {
-            _showSimulationDialog(cid, orderId);
+        final redirectUrl = data['redirect_url']?.toString() ?? '';
+        final isOfflineFallback = data['offline_fallback'] == true;
+
+        if (!isOfflineFallback && redirectUrl.isNotEmpty) {
+          try {
+            final uri = Uri.parse(redirectUrl);
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+          } catch (e) {
+            debugPrint('launchUrl Midtrans warning: $e');
           }
-        } else {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Gagal membuka halaman pembayaran Midtrans')),
-            );
-          }
+        }
+
+        // Selalu tampilkan dialog konfirmasi pembayaran (termasuk tombol Simulasi Lunas Sandbox)
+        if (mounted) {
+          _showSimulationDialog(cid, orderId);
         }
       } else {
         throw Exception(data['message'] ?? 'Gagal mendapatkan token Midtrans');
@@ -2386,20 +2712,33 @@ class _PaymentScreenState extends State<PaymentScreen> {
                               ),
                             );
                           }
-                          setDialogState(() => isSubmitting = false);
+                          if (dialogCtx.mounted) {
+                            setDialogState(() => isSubmitting = false);
+                          }
                           return;
                         }
                         await DatabaseHelper.instance.sendConsultationPreparationNotifications(cid);
+
+                        if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                        if (mounted) {
+                          nav.pushReplacementNamed(
+                            AppRoutes.paymentSuccess,
+                            arguments: widget.args,
+                          );
+                        }
                       } catch (e) {
                         debugPrint('Error updating consultation status: $e');
-                      }
-
-                      if (dialogCtx.mounted) Navigator.pop(dialogCtx);
-                      if (mounted) {
-                        nav.pushReplacementNamed(
-                          AppRoutes.paymentSuccess,
-                          arguments: widget.args,
-                        );
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Gagal memverifikasi status pembayaran: $e'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                        }
+                        if (dialogCtx.mounted) {
+                          setDialogState(() => isSubmitting = false);
+                        }
                       }
                     },
               style: ElevatedButton.styleFrom(

@@ -26,6 +26,12 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
     'Lainnya'
   ];
 
+  @override
+  void dispose() {
+    _descController.dispose();
+    super.dispose();
+  }
+
   Future<void> _submitTicket() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -159,7 +165,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(t['category'] as String,
+                                      Text((t['category'] ?? 'Lainnya').toString(),
                                           style: const TextStyle(
                                               fontWeight: FontWeight.bold)),
                                       Container(
@@ -184,10 +190,9 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 8),
-                                  Text(t['description'] as String),
+                                  Text((t['description'] ?? '').toString()),
                                   if (t['admin_reply'] != null &&
-                                      (t['admin_reply'] as String)
-                                          .isNotEmpty) ...[
+                                      t['admin_reply'].toString().isNotEmpty) ...[
                                     const SizedBox(height: 12),
                                     Container(
                                         padding: const EdgeInsets.all(12),
@@ -205,7 +210,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
                                                     fontSize: 12,
                                                     color: Color(0xFF45A5C7))),
                                             const SizedBox(height: 4),
-                                            Text(t['admin_reply'] as String,
+                                            Text(t['admin_reply'].toString(),
                                                 style: const TextStyle(
                                                     fontSize: 13)),
                                           ],

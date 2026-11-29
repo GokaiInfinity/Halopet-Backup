@@ -7,6 +7,28 @@ import '../../../providers/auth_provider.dart';
 class DoctorAddScheduleScreen extends StatefulWidget {
   const DoctorAddScheduleScreen({super.key});
 
+  /// Mengembalikan true jika jam mulai sudah terlewat pada tanggal hari ini.
+  static bool isStartTimeInPastForDate(
+    DateTime selectedDate,
+    TimeOfDay startTime, {
+    DateTime? now,
+  }) {
+    final current = now ?? DateTime.now();
+    final selectedDay = DateTime(selectedDate.year, selectedDate.month, selectedDate.day);
+    final today = DateTime(current.year, current.month, current.day);
+    if (selectedDay.isBefore(today)) return true;
+    if (selectedDay.isAfter(today)) return false;
+
+    final startDateTime = DateTime(
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      startTime.hour,
+      startTime.minute,
+    );
+    return !startDateTime.isAfter(current);
+  }
+
   @override
   State<DoctorAddScheduleScreen> createState() => _DoctorAddScheduleScreenState();
 }
@@ -75,84 +97,119 @@ class _DoctorAddScheduleScreenState extends State<DoctorAddScheduleScreen> {
       return;
     }
 
+    if (DoctorAddScheduleScreen.isStartTimeInPastForDate(_selectedDate!, _startTime!)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Jam mulai tidak boleh pada waktu yang sudah lewat.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     setState(() {
       _isLoading = true;
     });
 
-    final user = context.read<AuthProvider>().user;
-    int doctorId = 1;
-    if (user != null) {
-      final doc = await DatabaseHelper.instance.getDoctorByUser(user.id);
-      if (doc != null && doc['id'] != null) {
-        doctorId = doc['id'] as int;
+    try {
+      final user = context.read<AuthProvider>().user;
+      int? doctorId;
+      if (user != null) {
+        final doc = await DatabaseHelper.instance.getDoctorByUser(user.id);
+        if (doc != null && doc['id'] != null) {
+          doctorId = (doc['id'] as num).toInt();
+        }
       }
-    }
 
-    // Hitung slot jadwal (tiap slot maksimal 20 menit)
-    final List<String> slotTimes = [];
-
-    if (diff <= 20) {
-      // Rentang 1 sesi (<= 20 menit)
-      final startStr = _formatTimeOfDay(_startTime);
-      final endStr = _formatTimeOfDay(_endTime);
-      slotTimes.add('$startStr - $endStr');
-    } else {
-      // Jika rentang > 20 menit (misal 09:00 - 11:00), otomatis dipecah menjadi slot-slot per 20 menit
-      int curr = startMinutes;
-      while (curr + 20 <= endMinutes) {
-        final sH = (curr ~/ 60).toString().padLeft(2, '0');
-        final sM = (curr % 60).toString().padLeft(2, '0');
-        final eH = ((curr + 20) ~/ 60).toString().padLeft(2, '0');
-        final eM = ((curr + 20) % 60).toString().padLeft(2, '0');
-        slotTimes.add('$sH:$sM - $eH:$eM');
-        curr += 20;
+      if (doctorId == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Profil dokter tidak ditemukan. Silakan masuk ulang.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
       }
-      if (curr < endMinutes) {
-        final sH = (curr ~/ 60).toString().padLeft(2, '0');
-        final sM = (curr % 60).toString().padLeft(2, '0');
-        final eH = (endMinutes ~/ 60).toString().padLeft(2, '0');
-        final eM = (endMinutes % 60).toString().padLeft(2, '0');
-        slotTimes.add('$sH:$sM - $eH:$eM');
+
+      // Hitung slot jadwal (tiap slot maksimal 20 menit)
+      final List<String> slotTimes = [];
+
+      if (diff <= 20) {
+        // Rentang 1 sesi (<= 20 menit)
+        final startStr = _formatTimeOfDay(_startTime);
+        final endStr = _formatTimeOfDay(_endTime);
+        slotTimes.add('$startStr - $endStr');
+      } else {
+        // Jika rentang > 20 menit (misal 09:00 - 11:00), otomatis dipecah menjadi slot-slot per 20 menit
+        int curr = startMinutes;
+        while (curr + 20 <= endMinutes) {
+          final sH = (curr ~/ 60).toString().padLeft(2, '0');
+          final sM = (curr % 60).toString().padLeft(2, '0');
+          final eH = ((curr + 20) ~/ 60).toString().padLeft(2, '0');
+          final eM = ((curr + 20) % 60).toString().padLeft(2, '0');
+          slotTimes.add('$sH:$sM - $eH:$eM');
+          curr += 20;
+        }
+        if (curr < endMinutes) {
+          final sH = (curr ~/ 60).toString().padLeft(2, '0');
+          final sM = (curr % 60).toString().padLeft(2, '0');
+          final eH = (endMinutes ~/ 60).toString().padLeft(2, '0');
+          final eM = (endMinutes % 60).toString().padLeft(2, '0');
+          slotTimes.add('$sH:$sM - $eH:$eM');
+        }
       }
-    }
 
-    int iterations = _isRecurring ? _recurringWeeks : 1;
-    int totalInserted = 0;
+      int iterations = _isRecurring ? _recurringWeeks : 1;
+      int totalInserted = 0;
 
-    for (int i = 0; i < iterations; i++) {
-      final date = _selectedDate!.add(Duration(days: i * 7));
-      final dateStr = DateFormat('yyyy-MM-dd').format(date);
+      for (int i = 0; i < iterations; i++) {
+        final date = _selectedDate!.add(Duration(days: i * 7));
+        final dateStr = DateFormat('yyyy-MM-dd').format(date);
 
-      for (final timeStr in slotTimes) {
-        final schedule = {
-          'doctor_id': doctorId,
-          'date': dateStr,
-          'time': timeStr,
-          'max_patients': _maxPatients,
-          'status': 'available',
-        };
+        for (final timeStr in slotTimes) {
+          final schedule = {
+            'doctor_id': doctorId,
+            'date': dateStr,
+            'time': timeStr,
+            'max_patients': _maxPatients,
+            'status': 'available',
+          };
 
-        await DatabaseHelper.instance.insertSchedule(schedule);
-        totalInserted++;
+          await DatabaseHelper.instance.insertSchedule(schedule);
+          totalInserted++;
+        }
       }
-    }
 
-    setState(() {
-      _isLoading = false;
-    });
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            totalInserted > 1
-                ? 'Berhasil menambahkan $totalInserted slot jadwal (maks. 20 mnt/sesi)!'
-                : 'Jadwal berhasil ditambahkan (${slotTimes.first})!',
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              totalInserted > 1
+                  ? 'Berhasil menambahkan $totalInserted slot jadwal (maks. 20 mnt/sesi)!'
+                  : 'Jadwal berhasil ditambahkan (${slotTimes.first})!',
+            ),
+            backgroundColor: const Color(0xFF10B981),
           ),
-          backgroundColor: const Color(0xFF10B981),
-        ),
-      );
-      Navigator.pop(context, true);
+        );
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menyimpan jadwal: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 

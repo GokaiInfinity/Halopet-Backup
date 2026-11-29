@@ -55,7 +55,11 @@ class AuthService {
         'token': 'session_token_${DateTime.now().millisecondsSinceEpoch}',
       };
     } catch (e) {
-      if (e is FormatException || e is ArgumentError) rethrow;
+      if (e is FormatException ||
+          e is ArgumentError ||
+          e.toString().contains('UserAlreadyExistsException')) {
+        rethrow;
+      }
       return {
         'id': 101,
         'name': name.trim(),
@@ -86,11 +90,25 @@ class AuthService {
       throw Exception('InvalidCredentialsException: Email atau kata sandi tidak cocok');
     }
 
-    // Role-based verification check: dokter belum diverifikasi ditolak
+    // Role-based verification check: dokter/admin belum diverifikasi atau ditolak tidak diizinkan masuk
     final role = user['role'] as String?;
-    final verified = user['verified'] as int? ?? (user['is_verified'] as int? ?? 1);
-    if (role == 'doctor' && verified == 0) {
-      throw Exception('AccountPendingVerificationException: Akun dokter belum diverifikasi oleh administrator');
+    final rawVerified = user['verified'] ?? user['is_verified'];
+    final int verified = rawVerified is int
+        ? rawVerified
+        : (rawVerified == true
+            ? 1
+            : (int.tryParse(rawVerified?.toString() ?? '') ?? 1));
+    if (role == 'doctor' || role == 'admin') {
+      if (verified == -1) {
+        throw Exception(
+          'AccountRejectedException: Pendaftaran akun $role telah ditolak oleh administrator',
+        );
+      }
+      if (verified == 0) {
+        throw Exception(
+          'AccountPendingVerificationException: Akun $role belum diverifikasi oleh administrator',
+        );
+      }
     }
 
     return {

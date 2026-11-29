@@ -233,8 +233,8 @@ class _AdminRegisterScreenState extends State<AdminRegisterScreen> {
     }
     if (_passwordController.text.isEmpty) {
       missingFields.add('Kata Sandi');
-    } else if (_passwordController.text.length < 6) {
-      missingFields.add('Kata Sandi (minimal 6 karakter)');
+    } else if (_passwordController.text.length < 8) {
+      missingFields.add('Kata Sandi (minimal 8 karakter)');
     }
     if (_confirmPasswordController.text.isEmpty) {
       missingFields.add('Konfirmasi Kata Sandi');
@@ -521,7 +521,7 @@ class _AdminRegisterScreenState extends State<AdminRegisterScreen> {
                   controller: _passwordController,
                   obscureText: _obscurePassword,
                   decoration: _buildInputDecoration(
-                    hint: 'Minimal 6 karakter',
+                    hint: 'Minimal 8 karakter',
                     icon: Icons.lock_outline,
                     suffixIcon: IconButton(
                       icon: Icon(_obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined, color: const Color(0xFF7A93AA)),
@@ -529,7 +529,7 @@ class _AdminRegisterScreenState extends State<AdminRegisterScreen> {
                     ),
                   ),
                   validator: (val) {
-                    if (val == null || val.length < 6) return 'Kata sandi minimal 6 karakter';
+                    if (val == null || val.length < 8) return 'Kata sandi minimal 8 karakter';
                     return null;
                   },
                 ),

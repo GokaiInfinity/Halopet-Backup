@@ -44,13 +44,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
-  Future<void> _pickImage() async {
+  Future<void> _pickImage(ImageSource source) async {
     final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(source: ImageSource.gallery);
-    if (pickedFile != null) {
-      setState(() {
-        _photoPath = pickedFile.path;
-      });
+    try {
+      final pickedFile = await picker.pickImage(source: source, imageQuality: 85);
+      if (pickedFile != null) {
+        setState(() {
+          _photoPath = pickedFile.path;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal mengambil foto: $e')),
+        );
+      }
     }
   }
 
@@ -65,11 +73,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
+              leading: const Icon(Icons.camera_alt, color: Color(0xFF45A5C7)),
+              title: const Text('Ambil Foto dari Kamera'),
+              onTap: () {
+                Navigator.pop(context);
+                _pickImage(ImageSource.camera);
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.photo_library, color: Color(0xFF45A5C7)),
               title: const Text('Pilih dari Galeri'),
               onTap: () {
                 Navigator.pop(context);
-                _pickImage();
+                _pickImage(ImageSource.gallery);
               },
             ),
             if (_photoPath.isNotEmpty)

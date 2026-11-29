@@ -30,6 +30,7 @@ import '../features/admin/admin_filtered_list_screens.dart';
 import '../features/admin/admin_tickets_screen.dart';
 import '../features/admin/admin_notification_settings_screen.dart';
 import '../core/widgets/common_widgets.dart';
+import '../utils/windows_camera_delegate.dart';
 import 'routes.dart';
 import 'theme.dart';
 
@@ -38,7 +39,9 @@ class HaloPetApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    registerWindowsCameraDelegate();
     return MaterialApp(
+      navigatorKey: rootNavigatorKey,
       title: 'HaloPet',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
@@ -63,249 +66,249 @@ class HaloPetApp extends StatelessWidget {
       initialRoute: AppRoutes.splash,
       onGenerateRoute: (settings) {
         final args = settings.arguments;
+        Map<String, dynamic> asDynMap(Object? raw) =>
+            raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+        Map<String, Object?> asObjMap(Object? raw) =>
+            raw is Map ? Map<String, Object?>.from(raw) : <String, Object?>{};
         
-        MaterialPageRoute<void> _page(Widget child) =>
+        MaterialPageRoute<void> page(Widget child) =>
             MaterialPageRoute(builder: (_) => child, settings: settings);
 
         switch (settings.name) {
           case AppRoutes.splash:
-            return _page(const SplashScreen());
+            return page(const SplashScreen());
           case AppRoutes.welcome:
-            return _page(const WelcomeScreen());
+            return page(const WelcomeScreen());
           case AppRoutes.authChoice:
-            return _page(const AuthChoiceScreen());
+            return page(const AuthChoiceScreen());
           case AppRoutes.login:
-            return _page(const LoginScreen());
+            return page(const LoginScreen());
           case AppRoutes.registerRole:
-            return _page(const RegisterScreen());
+            return page(const RegisterScreen());
           case AppRoutes.register:
-            return _page(const RegisterScreen());
+            return page(const RegisterScreen());
           case AppRoutes.doctorRegister:
-            return _page(const DoctorRegisterScreen());
+            return page(const DoctorRegisterScreen());
           case AppRoutes.adminRegister:
-            return _page(const AdminRegisterScreen());
+            return page(const AdminRegisterScreen());
           case AppRoutes.forgot:
-            return _page(const ForgotPasswordScreen());
+            return page(const ForgotPasswordScreen());
           case AppRoutes.otp:
-            final argsMap = args as Map<String, dynamic>?;
-            final emailArgs = argsMap?['email'] as String? ?? '';
-            final phoneArgs = argsMap?['phone'] as String? ?? '';
-            final sentOtpArgs = argsMap?['sentOtp'] as String? ?? '';
-            final nameArgs = argsMap?['name'] as String? ?? '';
-            final passwordArgs = argsMap?['password'] as String? ?? '';
-            final roleArgs = argsMap?['role'] as String? ?? 'owner';
-            final doctorDataArgs = argsMap?['doctorData'] as Map<String, dynamic>?;
-            final adminDataArgs = argsMap?['adminData'] as Map<String, dynamic>?;
-            return _page(OtpScreen(
+            final argsMap = asDynMap(args);
+            final emailArgs = argsMap['email'] as String? ?? '';
+            final phoneArgs = argsMap['phone'] as String? ?? '';
+            final sentOtpArgs = argsMap['sentOtp'] as String? ?? '';
+            final nameArgs = argsMap['name'] as String? ?? '';
+            final passwordArgs = argsMap['password'] as String? ?? '';
+            final roleArgs = argsMap['role'] as String? ?? 'owner';
+            final userIdArgs = (argsMap['userId'] as num?)?.toInt();
+            final doctorDataArgs = argsMap['doctorData'] is Map
+                ? Map<String, dynamic>.from(argsMap['doctorData'] as Map)
+                : null;
+            final adminDataArgs = argsMap['adminData'] is Map
+                ? Map<String, dynamic>.from(argsMap['adminData'] as Map)
+                : null;
+            return page(OtpScreen(
               email: emailArgs,
               phone: phoneArgs,
               sentOtp: sentOtpArgs,
               name: nameArgs,
               password: passwordArgs,
               role: roleArgs,
+              userId: userIdArgs,
               doctorData: doctorDataArgs,
               adminData: adminDataArgs,
             ));
           case AppRoutes.resetPassword:
-            return _page(const ResetPasswordScreen());
+            final argsMap = asDynMap(args);
+            return page(ResetPasswordScreen(
+              email: argsMap['email'] as String? ?? '',
+              userId: (argsMap['userId'] as num?)?.toInt(),
+            ));
           case AppRoutes.authSuccess:
-            return _page(const AuthSuccessScreen());
+            return page(const AuthSuccessScreen());
           case AppRoutes.ownerHome:
-            return _page(const OwnerDashboardScreen());
+            return page(const OwnerDashboardScreen());
           case AppRoutes.ownerPets:
-            return _page(const PetListScreen());
+            return page(const PetListScreen());
           case AppRoutes.petAdd:
-            return _page(const PetAddWizardScreen());
+            return page(const PetAddWizardScreen());
           case AppRoutes.petEdit:
-            return _page(PetFormScreen(pet: args as Map<String, Object?>?));
+            return page(PetFormScreen(pet: args is Map ? asObjMap(args) : null));
           case AppRoutes.petDetail:
-            return _page(PetDashboardScreen(pet: args as Map<String, Object?>));
+            return page(PetDashboardScreen(pet: asObjMap(args)));
           case AppRoutes.petInfo:
-            final map = args as Map<String, dynamic>;
-            return _page(PetDetailTabsScreen(
-                pet: map['pet'] as Map<String, Object?>,
+            final map = asDynMap(args);
+            return page(PetDetailTabsScreen(
+                pet: asObjMap(map['pet']),
                 initialTabIndex: map['tabIndex'] as int? ?? 0));
           case AppRoutes.petDiseases:
-            return _page(PetDiseasesScreen(pet: args as Map<String, Object?>));
+            return page(PetDiseasesScreen(pet: asObjMap(args)));
           case AppRoutes.petVaccinations:
-            return _page(
-                PetVaccinationsScreen(pet: args as Map<String, Object?>));
+            return page(PetVaccinationsScreen(pet: asObjMap(args)));
           case AppRoutes.consultationWizard:
-            return _page(const ConsultationWizardScreen());
+            return page(const ConsultationWizardScreen());
           case AppRoutes.doctorList:
-            return _page(DoctorListScreen(
-                consultationArgs: args as Map<String, dynamic>?));
+            return page(DoctorListScreen(
+                consultationArgs: args is Map ? asDynMap(args) : null));
           case AppRoutes.doctorDetail:
-            return _page(
-                DoctorDetailScreen(doctor: args as Map<String, Object?>));
+            return page(DoctorDetailScreen(doctor: asObjMap(args)));
           case AppRoutes.booking:
-            return _page(BookingScreen(doctor: args as Map<String, Object?>));
+            return page(BookingScreen(doctor: asObjMap(args)));
           case AppRoutes.emergencyVisit:
-            return _page(EmergencyClinicScreen(args: args as Map<String, dynamic>));
+            return page(EmergencyClinicScreen(args: asDynMap(args)));
           case AppRoutes.payment:
-            return _page(PaymentScreen(args: args as Map<String, dynamic>));
+            return page(PaymentScreen(args: asDynMap(args)));
           case AppRoutes.paymentSuccess:
-            return _page(PaymentSuccessScreen(args: args as Map<String, dynamic>));
+            return page(PaymentSuccessScreen(args: asDynMap(args)));
 
           case AppRoutes.medicineCheckout:
-            return _page(
-                MedicineCheckoutScreen(args: args as Map<String, dynamic>));
+            return page(MedicineCheckoutScreen(args: asDynMap(args)));
           case AppRoutes.medicinePayment:
-            return _page(
-                MedicinePaymentScreen(args: args as Map<String, dynamic>));
+            return page(MedicinePaymentScreen(args: asDynMap(args)));
           case AppRoutes.medicineTracker:
-            return _page(
-                MedicineTrackerScreen(args: args as Map<String, dynamic>));
+            return page(MedicineTrackerScreen(args: asDynMap(args)));
           case AppRoutes.consultationPrep:
-            return _page(
-                ConsultationPrepScreen(args: args as Map<String, dynamic>));
+            return page(ConsultationPrepScreen(args: asDynMap(args)));
           case AppRoutes.ownerConsultations:
-            return _page(const OwnerConsultationsScreen());
+            return page(const OwnerConsultationsScreen());
           case AppRoutes.reviewForm:
-            return _page(ReviewFormScreen(args: args as Map<String, dynamic>));
+            return page(ReviewFormScreen(args: asDynMap(args)));
           case AppRoutes.helpCenter:
-            return _page(const HelpCenterScreen());
+            return page(const HelpCenterScreen());
           case AppRoutes.consultationRoom:
-            return _page(
-                ConsultationRoomScreen(args: args as Map<String, dynamic>));
+            return page(ConsultationRoomScreen(args: asDynMap(args)));
           case AppRoutes.videoCall:
-            return _page(VideoCallScreen(args: args as Map<String, dynamic>));
+            return page(VideoCallScreen(args: asDynMap(args)));
           case AppRoutes.consultationFinished:
-            return _page(
-                ConsultationFinishedScreen(args: args as Map<String, dynamic>));
+            return page(ConsultationFinishedScreen(args: asDynMap(args)));
           case AppRoutes.consultationResult:
-            return _page(
-                ConsultationResultScreen(args: args as Map<String, dynamic>));
+            return page(ConsultationResultScreen(args: asDynMap(args)));
           case AppRoutes.electronicPrescription:
-            return _page(ElectronicPrescriptionScreen(
-                args: args as Map<String, dynamic>));
+            return page(ElectronicPrescriptionScreen(args: asDynMap(args)));
           case AppRoutes.pharmacySelection:
-            final args = settings.arguments as Map<String, dynamic>? ?? {};
-            return _page(PharmacySelectionScreen(args: args));
+            return page(PharmacySelectionScreen(args: asDynMap(args)));
           case AppRoutes.monitoringLog:
-            final args = settings.arguments as Map<String, dynamic>? ?? {};
-            return _page(MonitoringLogScreen(args: args));
+            return page(MonitoringLogScreen(args: asDynMap(args)));
           case AppRoutes.stateDemo:
-            return _page(const StateDemoScreen());
+            return page(const StateDemoScreen());
           case AppRoutes.chat:
-            return _page(
-                ChatScreen(consultation: args as Map<String, Object?>));
+            return page(ChatScreen(consultation: asObjMap(args)));
           case AppRoutes.ownerMedical:
-            return _page(const OwnerMedicalRecordsScreen());
+            return page(const OwnerMedicalRecordsScreen());
           case AppRoutes.ownerProfile:
-            return _page(const OwnerProfileScreen());
+            return page(const OwnerProfileScreen());
           case AppRoutes.ownerProfileDetail:
-            return _page(const OwnerProfileDetailScreen());
+            return page(const OwnerProfileDetailScreen());
           case AppRoutes.editProfile:
-            return _page(const EditProfileScreen());
+            return page(const EditProfileScreen());
           case AppRoutes.userActivityLog:
-            return _page(const UserActivityLogScreen());
+            return page(const UserActivityLogScreen());
           case AppRoutes.changePassword:
-            return _page(const ChangePasswordScreen());
+            return page(const ChangePasswordScreen());
           case AppRoutes.ownerNotifications:
-            return _page(const OwnerNotificationScreen());
+            return page(const OwnerNotificationScreen());
           case AppRoutes.notificationSettings:
-            return _page(const NotificationSettingsScreen());
+            return page(const NotificationSettingsScreen());
           case AppRoutes.doctorHome:
-            return _page(const DoctorDashboardScreen());
+            return page(const DoctorDashboardScreen());
           case AppRoutes.doctorNotifications:
-            return _page(const DoctorNotificationScreen());
+            return page(const DoctorNotificationScreen());
           case AppRoutes.doctorSchedule:
-            return _page(const DoctorScheduleScreen());
+            return page(const DoctorScheduleScreen());
           case AppRoutes.doctorConsultations:
-            return _page(const DoctorConsultationsScreen());
+            return page(const DoctorConsultationsScreen());
           case AppRoutes.doctorAppointmentDetail:
-            return _page(DoctorAppointmentDetailScreen(
-                args: settings.arguments as Map<String, dynamic>));
+            return page(DoctorAppointmentDetailScreen(args: asDynMap(args)));
           case AppRoutes.doctorPatients:
-            return _page(const DoctorPatientListScreen());
+            return page(const DoctorPatientListScreen());
           case AppRoutes.doctorPatientDetail:
-            final args = settings.arguments as Map<String, dynamic>? ?? {};
-            return _page(DoctorPatientDetailScreen(patient: args));
+            return page(DoctorPatientDetailScreen(patient: asDynMap(args)));
           case AppRoutes.doctorMedicalHistory:
-            final args = settings.arguments as Map<String, dynamic>?;
-            return _page(DoctorMedicalHistoryScreen(args: args));
+            return page(DoctorMedicalHistoryScreen(
+                args: args is Map ? asDynMap(args) : null));
           case AppRoutes.doctorMedicalNotes:
-            final args = settings.arguments as Map<String, dynamic>?;
-            return _page(DoctorMedicalNotesScreen(
-              petId: args?['pet_id'] as int?,
-              petName: args?['pet_name'] as String?,
+            final map = args is Map ? asDynMap(args) : null;
+            return page(DoctorMedicalNotesScreen(
+              petId: (map?['pet_id'] as num?)?.toInt(),
+              petName: map?['pet_name']?.toString(),
             ));
           case AppRoutes.doctorAddNote:
-            final args = settings.arguments as Map<String, dynamic>?;
-            return _page(DoctorAddNoteScreen(args: args));
+            return page(
+                DoctorAddNoteScreen(args: args is Map ? asDynMap(args) : null));
           case AppRoutes.doctorConsultationResultForm:
-            final args = settings.arguments as Map<String, dynamic>? ?? {};
-            return _page(DoctorConsultationResultFormScreen(args: args));
+            return page(DoctorConsultationResultFormScreen(args: asDynMap(args)));
           case AppRoutes.doctorProfile:
-            return _page(const DoctorProfileScreen());
+            return page(const DoctorProfileScreen());
           case AppRoutes.doctorProfileDetail:
-            return _page(
-                const DoctorProfileScreen()); // Note: using DoctorProfileScreen for detail as well since mockup 17 is both Profile & Detail based on standard use
+            return page(const DoctorProfileScreen());
           case AppRoutes.doctorSettings:
-            return _page(const DoctorSettingsScreen());
+            return page(const DoctorSettingsScreen());
           case AppRoutes.doctorNotificationSettings:
-            return _page(const DoctorNotificationSettingsScreen());
+            return page(const DoctorNotificationSettingsScreen());
           case AppRoutes.doctorDailySchedule:
-            final args = settings.arguments as Map<String, dynamic>;
-            return _page(DoctorDailyScheduleScreen(
-              date: args['date'] as DateTime,
-              rawData: args['rawData'] as List<Map<String, dynamic>>,
+            final map = asDynMap(args);
+            return page(DoctorDailyScheduleScreen(
+              date: map['date'] is DateTime ? map['date'] as DateTime : DateTime.now(),
+              rawData: map['rawData'] is List
+                  ? List<Map<String, dynamic>>.from(
+                      (map['rawData'] as List).map((e) => Map<String, dynamic>.from(e as Map)))
+                  : const [],
             ));
           case AppRoutes.doctorAddSchedule:
-            return _page(const DoctorAddScheduleScreen());
+            return page(const DoctorAddScheduleScreen());
           case AppRoutes.doctorSupport:
-            return _page(const DoctorSupportScreen());
+            return page(const DoctorSupportScreen());
           case AppRoutes.adminHome:
-            return _page(const AdminDashboardScreen());
+            return page(const AdminDashboardScreen());
           case AppRoutes.adminNotifications:
-            return _page(const AdminNotificationScreen());
+            return page(const AdminNotificationScreen());
           case AppRoutes.adminPatients:
-            return _page(const AdminPatientManagementScreen());
+            return page(const AdminPatientManagementScreen());
           case AppRoutes.adminFilteredPatients:
-            return _page(const AdminFilteredPatientsScreen());
+            return page(const AdminFilteredPatientsScreen());
           case AppRoutes.adminPatientDetail:
-            return _page(const AdminPatientDetailScreen());
+            return page(const AdminPatientDetailScreen());
           case AppRoutes.adminDoctors:
-            return _page(const AdminDoctorManagementScreen());
+            return page(const AdminDoctorManagementScreen());
           case AppRoutes.adminDoctorDetail:
-            return _page(AdminDoctorDetailScreen(doctor: args as Map<String, dynamic>));
+            return page(AdminDoctorDetailScreen(doctor: asDynMap(args)));
           case AppRoutes.adminFilteredDoctors:
-            return _page(const AdminFilteredDoctorsScreen());
+            return page(const AdminFilteredDoctorsScreen());
           case AppRoutes.adminAddDoctor:
-            return _page(const DoctorRegisterScreen(isAdminAdd: true));
+            return page(const DoctorRegisterScreen(isAdminAdd: true));
           case AppRoutes.adminMedicines:
-            return _page(const AdminMedicineManagementScreen());
+            return page(const AdminMedicineManagementScreen());
           case AppRoutes.adminAddMedicine:
-            return _page(const AdminAddMedicineScreen());
+            return page(const AdminAddMedicineScreen());
           case AppRoutes.adminTransactions:
-            return _page(const AdminTransactionScreen());
+            return page(const AdminTransactionScreen());
           case AppRoutes.adminFilteredTransactions:
-            return _page(const AdminFilteredTransactionsScreen());
+            return page(const AdminFilteredTransactionsScreen());
           case AppRoutes.adminReports:
-            return _page(const AdminReportScreen());
+            return page(const AdminReportScreen());
           case AppRoutes.adminConsultations:
-            final dateArgs = args as Map<String, dynamic>?;
-            return _page(AdminConsultationsScreen(
+            final dateArgs = args is Map ? asDynMap(args) : null;
+            return page(AdminConsultationsScreen(
               startDate: dateArgs?['startDate'] as DateTime?,
               endDate: dateArgs?['endDate'] as DateTime?,
             ));
           case AppRoutes.adminIntegration:
-            return _page(const AdminIntegrationScreen());
+            return page(const AdminIntegrationScreen());
           case AppRoutes.adminTickets:
-            return _page(const AdminTicketsScreen());
+            return page(const AdminTicketsScreen());
           case AppRoutes.adminSettings:
-            return _page(const AdminSettingsScreen());
+            return page(const AdminSettingsScreen());
           case AppRoutes.adminNotificationSettings:
-            return _page(const AdminNotificationSettingsScreen());
+            return page(const AdminNotificationSettingsScreen());
           case AppRoutes.adminUsers:
-            return _page(const AdminUserAccessScreen());
+            return page(const AdminUserAccessScreen());
           case AppRoutes.adminUserDetail:
-            return _page(AdminUserDetailScreen(adminUser: args as Map<String, dynamic>));
+            return page(AdminUserDetailScreen(adminUser: asDynMap(args)));
           case AppRoutes.adminOwnerDetail:
-            return _page(AdminOwnerDetailScreen(owner: args as Map<String, dynamic>));
+            return page(AdminOwnerDetailScreen(owner: asDynMap(args)));
           default:
-            return _page(const NotFoundScreen());
+            return page(const NotFoundScreen());
         }
       },
     );

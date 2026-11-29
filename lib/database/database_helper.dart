@@ -720,10 +720,24 @@ class DatabaseHelper {
 
   Future<Map<String, Object?>?> login(String email, String password) async {
     final db = await database;
-    final rows = await db.query('users',
-        where: 'LOWER(email) = ? AND password_hash = ?',
-        whereArgs: [email.toLowerCase().trim(), hashPassword(password)],
-        limit: 1);
+    final cleanInput = email.trim();
+    final lowerInput = cleanInput.toLowerCase();
+    final normalizedPhone = cleanInput.replaceAll(RegExp(r'[\s\-]'), '');
+    final altPhone = normalizedPhone.startsWith('+62')
+        ? '0${normalizedPhone.substring(3)}'
+        : (normalizedPhone.startsWith('62')
+            ? '0${normalizedPhone.substring(2)}'
+            : (normalizedPhone.startsWith('0')
+                ? '62${normalizedPhone.substring(1)}'
+                : normalizedPhone));
+
+    final rows = await db.query(
+      'users',
+      where:
+          '(LOWER(email) = ? OR phone = ? OR phone = ?) AND password_hash = ?',
+      whereArgs: [lowerInput, normalizedPhone, altPhone, hashPassword(password)],
+      limit: 1,
+    );
     return rows.isEmpty ? null : rows.first;
   }
 
@@ -909,8 +923,96 @@ class DatabaseHelper {
       if (row['phone'] == phone.trim()) {
         return 'Nomor telepon sudah terdaftar.';
       }
+    } else {
+      // Bersihkan akun yatim di auth.users (mis. bekas gagal OTP atau akun yang sudah dihapus)
+      // agar Supabase Auth tidak menganggap email sudah confirmed dan tetap mengirim email OTP baru.
+      try {
+        await db.execute(
+          'DELETE FROM auth.users WHERE LOWER(email) = ?',
+          [email.toLowerCase().trim()],
+        );
+      } catch (_) {}
     }
     return null;
+  }
+
+  /// Menyiapkan pengiriman OTP untuk pengguna yang sudah terdaftar (fitur Lupa Kata Sandi).
+  /// Mengembalikan map berisi data user dari `public.users` beserta flag `in_auth`.
+  Future<Map<String, dynamic>?> preparePasswordResetOtp(String emailOrPhone) async {
+    final db = await database;
+    final clean = emailOrPhone.trim().toLowerCase();
+    final rows = await db.query(
+      'users',
+      where: 'LOWER(email) = ? OR phone = ?',
+      whereArgs: [clean, emailOrPhone.trim()],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+
+    final userRow = Map<String, dynamic>.from(rows.first);
+    final targetEmail = (userRow['email'] as String).trim().toLowerCase();
+
+    bool inAuth = false;
+    try {
+      final authRows = await db.rawQuery(
+        'SELECT id FROM auth.users WHERE LOWER(email) = ? LIMIT 1',
+        [targetEmail],
+      );
+      inAuth = authRows.isNotEmpty;
+      if (inAuth) {
+        await db.execute(
+          'UPDATE auth.users SET email_confirmed_at = NULL, confirmation_sent_at = NULL WHERE LOWER(email) = ?',
+          [targetEmail],
+        );
+      }
+    } catch (_) {}
+
+    userRow['in_auth'] = inAuth;
+    return userRow;
+  }
+
+  /// Mengambil konfigurasi Agora (token, channel, certificate) yang tersimpan
+  /// di tabel `app_settings` Supabase agar tersinkronisasi otomatis antar 2 HP.
+  Future<Map<String, String>> getAgoraSettings() async {
+    final result = <String, String>{};
+    try {
+      final db = await database;
+      await db.execute(
+        'CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+      );
+      final rows = await db.query('app_settings');
+      for (final r in rows) {
+        final k = r['key']?.toString() ?? '';
+        final v = r['value']?.toString() ?? '';
+        if (k.isNotEmpty) result[k] = v;
+      }
+    } catch (_) {}
+    return result;
+  }
+
+  /// Menyimpan konfigurasi Agora ke tabel `app_settings` di Supabase
+  /// sehingga kedua perangkat HP langsung mendapatkan token/certificate yang sama.
+  Future<void> saveAgoraSettings({
+    String? token,
+    String? channel,
+    String? certificate,
+  }) async {
+    try {
+      final db = await database;
+      await db.execute(
+        'CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+      );
+      Future<void> upsert(String k, String v) async {
+        await db.execute(
+          'INSERT INTO app_settings(key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
+          [k, v.trim()],
+        );
+      }
+
+      if (token != null) await upsert('agora_token', token);
+      if (channel != null) await upsert('agora_channel', channel);
+      if (certificate != null) await upsert('agora_certificate', certificate);
+    } catch (_) {}
   }
 
   Future<bool> checkDoctorLicenseExisting(String license) async {
@@ -3688,6 +3790,18 @@ class DatabaseHelper {
 
   Future<List<Map<String, Object?>>> getAllMedicines() async {
     return (await database).query('medicines', orderBy: 'id DESC');
+  }
+
+  Future<int> addMedicine(Map<String, Object?> data) async {
+    final db = await database;
+    final stock = (data['stock'] as num?)?.toInt() ?? 0;
+    return db.insert('medicines', {
+      'name': (data['name'] ?? '').toString().trim(),
+      'category': (data['category'] ?? 'Lainnya').toString().trim(),
+      'stock': stock,
+      'price': (data['price'] as num?)?.toDouble() ?? 0.0,
+      'status': stock > 0 ? 'Tersedia' : 'Habis',
+    });
   }
 
   Future<List<Map<String, Object?>>> getAdminNotifications() async {

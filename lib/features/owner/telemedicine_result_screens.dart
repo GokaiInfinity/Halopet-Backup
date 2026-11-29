@@ -824,18 +824,41 @@ class _MedicineCheckoutScreenState extends State<MedicineCheckoutScreen> {
                 const SizedBox(height: 32),
 
                 ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
+                    if (items.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Tidak ada obat pada resep untuk di-checkout.'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                      return;
+                    }
                     if (_addressController.text.trim().isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Alamat pengiriman tidak boleh kosong!')));
                       return;
                     }
                     final provider = context.read<ConsultationProvider>();
-                    if (cid != 0) {
-                      provider.createMedicineOrder(cid, _addressController.text, medTotal.toDouble(), deliveryFee.toDouble());
+                    try {
+                      if (cid != 0) {
+                        await provider.createMedicineOrder(
+                          cid,
+                          _addressController.text.trim(),
+                          medTotal.toDouble(),
+                          deliveryFee.toDouble(),
+                        );
+                      }
+                      if (!context.mounted) return;
+                      final newArgs = Map<String, dynamic>.from(widget.args);
+                      newArgs['total'] = total;
+                      Navigator.pushNamed(context, AppRoutes.medicinePayment, arguments: newArgs);
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Gagal membuat pesanan obat: $e'), backgroundColor: Colors.red),
+                        );
+                      }
                     }
-                    final newArgs = Map<String, dynamic>.from(widget.args);
-                    newArgs['total'] = total;
-                    Navigator.pushNamed(context, AppRoutes.medicinePayment, arguments: newArgs);
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF45A5C7),
@@ -901,6 +924,16 @@ class _MedicinePaymentScreenState extends State<MedicinePaymentScreen> {
             const Spacer(),
             ElevatedButton(
               onPressed: () async {
+                if (total <= 0) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Total tagihan obat tidak valid.'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                  return;
+                }
+
                 showDialog(
                   context: context,
                   barrierDismissible: false,
@@ -932,8 +965,20 @@ class _MedicinePaymentScreenState extends State<MedicinePaymentScreen> {
                     isDialogShowing = false;
                   }
 
-                  if (data['status'] == 'success') {
-                    final redirectUrl = data['redirect_url'];
+                  if (data['status'] != 'success') {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Gagal menginisiasi pembayaran Midtrans. Silakan coba lagi.'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                    }
+                    return;
+                  }
+
+                  final redirectUrl = data['redirect_url']?.toString() ?? '';
+                  if (redirectUrl.isNotEmpty) {
                     final uri = Uri.parse(redirectUrl);
                     if (await canLaunchUrl(uri)) {
                       await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -941,8 +986,8 @@ class _MedicinePaymentScreenState extends State<MedicinePaymentScreen> {
                   }
 
                   final order = await DatabaseHelper.instance.getMedicineOrder(cid);
-                  if (order != null) {
-                    await DatabaseHelper.instance.updateMedicineOrderStatus(order['id'] as int, 'processing');
+                  if (order != null && order['id'] != null) {
+                    await DatabaseHelper.instance.updateMedicineOrderStatus((order['id'] as num).toInt(), 'processing');
                   }
                   
                   if (context.mounted) {
@@ -953,14 +998,13 @@ class _MedicinePaymentScreenState extends State<MedicinePaymentScreen> {
                     Navigator.pop(context);
                     isDialogShowing = false;
                   }
-                  // Fallback: update status and proceed
-                  final cid = widget.args['id'] as int? ?? 0;
-                  final order = await DatabaseHelper.instance.getMedicineOrder(cid);
-                  if (order != null) {
-                    await DatabaseHelper.instance.updateMedicineOrderStatus(order['id'] as int, 'processing');
-                  }
                   if (context.mounted) {
-                    Navigator.pushReplacementNamed(context, AppRoutes.medicineTracker, arguments: widget.args);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Pembayaran gagal diproses: $e'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
                   }
                 }
               },
