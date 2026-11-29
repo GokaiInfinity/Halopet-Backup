@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.example.halopet_mobile"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 35
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
