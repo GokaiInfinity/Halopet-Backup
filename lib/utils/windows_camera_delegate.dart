@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 // ignore: depend_on_referenced_packages
@@ -354,27 +355,97 @@ class _WebcamCaptureDialog extends StatefulWidget {
   State<_WebcamCaptureDialog> createState() => _WebcamCaptureDialogState();
 }
 
-class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
+class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
+    with WidgetsBindingObserver {
+  static const MethodChannel _cameraUtilsChannel =
+      MethodChannel('com.example.halopet_mobile/camera_utils');
+
   CameraController? _controller;
+  List<CameraDescription> _cameras = [];
+  int _selectedCameraIndex = 0;
+  int _displayRotationDegrees = 0;
+  int _androidSdkInt = 30;
   bool _isReady = false;
   bool _isCapturing = false;
   int _quarterTurns = 0;
   String? _errorMsg;
 
+  bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initWebcam();
   }
 
-  Future<void> _initWebcam() async {
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    if (_isAndroid) {
+      _refreshDisplayInfo();
+      Future.delayed(const Duration(milliseconds: 120), () {
+        if (mounted) _refreshDisplayInfo();
+      });
+    }
+  }
+
+  Future<void> _refreshDisplayInfo() async {
+    if (!_isAndroid) return;
     try {
-      final cams = await availableCameras();
-      if (cams.isEmpty) {
+      final info =
+          await _cameraUtilsChannel.invokeMapMethod<String, dynamic>('getDisplayInfo');
+      if (info == null || !mounted) return;
+      final rot = (info['displayRotation'] as num?)?.toInt() ?? 0;
+      final sdk = (info['sdkInt'] as num?)?.toInt() ?? 30;
+      if (rot != _displayRotationDegrees || sdk != _androidSdkInt) {
+        setState(() {
+          _displayRotationDegrees = rot;
+          _androidSdkInt = sdk;
+        });
+      }
+    } catch (_) {}
+  }
+
+  DeviceOrientation _deviceOrientationFromDisplayRotation(int degrees) {
+    switch (degrees % 360) {
+      case 90:
+        return DeviceOrientation.landscapeLeft;
+      case 180:
+        return DeviceOrientation.portraitDown;
+      case 270:
+        return DeviceOrientation.landscapeRight;
+      default:
+        return DeviceOrientation.portraitUp;
+    }
+  }
+
+  Future<void> _initWebcam({int? cameraIndex}) async {
+    try {
+      if (_isAndroid) {
+        await _refreshDisplayInfo();
+      }
+      if (_cameras.isEmpty) {
+        _cameras = await availableCameras();
+      }
+      if (_cameras.isEmpty) {
         throw Exception('Kamera tidak ditemukan pada perangkat ini.');
       }
+
+      if (cameraIndex != null) {
+        _selectedCameraIndex = cameraIndex % _cameras.length;
+      } else {
+        final backIdx = _cameras.indexWhere(
+          (c) => c.lensDirection == CameraLensDirection.back,
+        );
+        _selectedCameraIndex = backIdx >= 0 ? backIdx : 0;
+      }
+
+      await _releaseEngine();
+
       final controller = CameraController(
-        cams.first,
+        _cameras[_selectedCameraIndex],
         ResolutionPreset.medium,
         enableAudio: false,
       );
@@ -386,6 +457,7 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
       setState(() {
         _controller = controller;
         _isReady = true;
+        _errorMsg = null;
       });
     } catch (e) {
       if (mounted) {
@@ -394,6 +466,15 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
         });
       }
     }
+  }
+
+  Future<void> _switchCamera() async {
+    if (_cameras.length < 2 || _isCapturing) return;
+    setState(() {
+      _isReady = false;
+      _quarterTurns = 0;
+    });
+    await _initWebcam(cameraIndex: _selectedCameraIndex + 1);
   }
 
   Future<void> _releaseEngine() async {
@@ -407,10 +488,58 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     final c = _controller;
     _controller = null;
     c?.dispose();
     super.dispose();
+  }
+
+  /// Menghitung rotasi pratinjau Android secara akurat berdasarkan
+  /// `sensorOrientation` dan `Display.getRotation()`, melewati bug `~/ 4`
+  /// dan asumsi portrait-lock pada plugin `camera_android_camerax 0.6.10+3`.
+  Widget _buildCameraPreviewWidget(CameraController controller) {
+    if (!_isAndroid) {
+      return Center(
+        child: RotatedBox(
+          quarterTurns: _quarterTurns,
+          child: CameraPreview(controller),
+        ),
+      );
+    }
+
+    final sensor = controller.description.sensorOrientation;
+    final isFront =
+        controller.description.lensDirection == CameraLensDirection.front;
+
+    final int autoTurns;
+    if (_androidSdkInt < 29) {
+      // Android < 10 (SurfaceTexture sudah pre-transformed ke ROTATION_0)
+      autoTurns = ((360 - _displayRotationDegrees) % 360) ~/ 90;
+    } else {
+      // Android 10+ (ImageReaderSurfaceProducer): rumus resmi Camera2/CameraX
+      final degrees = isFront
+          ? (sensor + _displayRotationDegrees) % 360
+          : (sensor - _displayRotationDegrees + 360) % 360;
+      autoTurns = degrees ~/ 90;
+    }
+
+    final totalTurns = (autoTurns + _quarterTurns) % 4;
+    final previewSize = controller.value.previewSize;
+    final rawRatio = (previewSize != null && previewSize.height > 0)
+        ? (previewSize.width / previewSize.height)
+        : (4.0 / 3.0);
+    final displayRatio = totalTurns.isEven ? rawRatio : (1.0 / rawRatio);
+
+    return Center(
+      child: AspectRatio(
+        aspectRatio: displayRatio,
+        child: RotatedBox(
+          quarterTurns: totalTurns,
+          child: Texture(textureId: controller.cameraId),
+        ),
+      ),
+    );
   }
 
   /// Memutar hasil foto sesuai tombol "Putar" (kelipatan 90 derajat).
@@ -434,6 +563,14 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
     if (_isCapturing || !_isReady || c == null) return;
     setState(() => _isCapturing = true);
     try {
+      if (_isAndroid) {
+        await _refreshDisplayInfo();
+        try {
+          await c.lockCaptureOrientation(
+            _deviceOrientationFromDisplayRotation(_displayRotationDegrees),
+          );
+        } catch (_) {}
+      }
       final shot = await c.takePicture();
       var path = shot.path;
       if (_quarterTurns % 4 != 0) {
@@ -488,12 +625,26 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
                       ),
                     ],
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white70),
-                    onPressed: () async {
-                      await _releaseEngine();
-                      if (context.mounted) Navigator.of(context).pop(null);
-                    },
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_cameras.length > 1)
+                        IconButton(
+                          tooltip: 'Ganti Kamera',
+                          icon: const Icon(Icons.cameraswitch_rounded,
+                              color: Colors.white70),
+                          onPressed: _isReady && !_isCapturing
+                              ? _switchCamera
+                              : null,
+                        ),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.white70),
+                        onPressed: () async {
+                          await _releaseEngine();
+                          if (context.mounted) Navigator.of(context).pop(null);
+                        },
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -522,7 +673,8 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
                                   ),
                                   const SizedBox(height: 16),
                                   OutlinedButton.icon(
-                                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                                    style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 44)),
                                     onPressed: _fallbackGallery,
                                     icon: const Icon(Icons.photo_library_outlined,
                                         color: Colors.white),
@@ -536,10 +688,7 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
                             ),
                           )
                         : (_isReady && _controller != null)
-                            ? RotatedBox(
-                                quarterTurns: _quarterTurns,
-                                child: CameraPreview(_controller!),
-                              )
+                            ? _buildCameraPreviewWidget(_controller!)
                             : const Center(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -593,7 +742,7 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog> {
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                minimumSize: const Size(0, 44),
+                      minimumSize: const Size(0, 44),
                       backgroundColor: const Color(0xFF45A5C7),
                       padding: const EdgeInsets.symmetric(
                           horizontal: 24, vertical: 14),
