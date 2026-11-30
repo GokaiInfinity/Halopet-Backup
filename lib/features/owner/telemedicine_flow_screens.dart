@@ -833,8 +833,15 @@ class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final chatTitle = widget.args['chat_title'] ?? widget.args['doctor_name'] ?? 'Dokter';
-    final chatSubtitle = widget.args['chat_subtitle'] ?? widget.args['specialist'] ?? 'Kulit & Bulu';
+    final chatTitle =
+        (widget.args['chat_title'] ?? widget.args['doctor_name'] ?? 'Dokter')
+            .toString();
+    final chatSubtitle =
+        (widget.args['chat_subtitle'] ?? widget.args['specialist'] ?? 'Kulit & Bulu')
+            .toString();
+    final role = context.read<AuthProvider>().user?.role;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isCompact = screenWidth < 520;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
@@ -842,111 +849,226 @@ class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
         backgroundColor: Colors.white,
         elevation: 1,
         titleSpacing: 0,
+        leadingWidth: isCompact ? 40 : 56,
         leading: IconButton(
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
           icon: const Icon(Icons.arrow_back, color: Color(0xFF0F2646)),
           onPressed: () => Navigator.pop(context),
         ),
         title: Row(
           children: [
             CircleAvatar(
-              radius: 18,
+              radius: isCompact ? 15 : 18,
               backgroundColor: const Color(0xFFE6F4F8),
-              child:
-                  const Icon(Icons.person, color: Color(0xFF45A5C7), size: 20),
+              child: Icon(Icons.person,
+                  color: const Color(0xFF45A5C7), size: isCompact ? 18 : 20),
             ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(chatTitle,
-                    style: const TextStyle(
-                        color: Color(0xFF0F2646),
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold)),
-                Text(chatSubtitle,
-                    style: const TextStyle(
-                        color: Color(0xFF7A93AA), fontSize: 11)),
-              ],
+            SizedBox(width: isCompact ? 8 : 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    chatTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: const Color(0xFF0F2646),
+                      fontSize: isCompact ? 13.5 : 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          chatSubtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: Color(0xFF7A93AA), fontSize: 11),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: _isFinished
+                              ? Colors.grey.shade200
+                              : (_isOtherPartyInChat
+                                  ? const Color(0xFFE8F5E9)
+                                  : const Color(0xFFECEFF1)),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          _isFinished
+                              ? 'Selesai'
+                              : (_isOtherPartyInChat ? 'Online' : 'Offline'),
+                          style: TextStyle(
+                            color: _isFinished
+                                ? Colors.grey.shade700
+                                : (_isOtherPartyInChat
+                                    ? const Color(0xFF4CAF50)
+                                    : const Color(0xFF78909C)),
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                  color: _isFinished
-                      ? Colors.grey.shade200
-                      : (_isOtherPartyInChat
-                          ? const Color(0xFFE8F5E9)
-                          : const Color(0xFFECEFF1)),
-                  borderRadius: BorderRadius.circular(12)),
-              child: Text(
-                  _isFinished
-                      ? 'Selesai'
-                      : (_isOtherPartyInChat ? 'Online' : 'Offline'),
-                  style: TextStyle(
-                      color: _isFinished
-                          ? Colors.grey.shade700
-                          : (_isOtherPartyInChat
-                              ? const Color(0xFF4CAF50)
-                              : const Color(0xFF78909C)),
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold)),
-            )
           ],
         ),
         actions: [
-          if (context.read<AuthProvider>().user?.role == 'doctor') ...[
-            IconButton(
-              icon: const Icon(Icons.edit_note, color: Color(0xFF45A5C7)),
-              tooltip: 'Buat Resep Elektronik',
-              onPressed: _showElectronicPrescriptionDialog,
-            ),
+          if (!isCompact) ...[
+            if (role == 'doctor')
+              IconButton(
+                icon: const Icon(Icons.edit_note, color: Color(0xFF45A5C7)),
+                tooltip: 'Buat Resep Elektronik',
+                onPressed: _showElectronicPrescriptionDialog,
+              ),
             IconButton(
               icon: const Icon(Icons.history, color: Color(0xFF45A5C7)),
               tooltip: 'Riwayat Medis',
-              onPressed: () => Navigator.pushNamed(context, AppRoutes.doctorMedicalHistory, arguments: _medicalHistoryArgs),
+              onPressed: () => Navigator.pushNamed(
+                  context, AppRoutes.doctorMedicalHistory,
+                  arguments: _medicalHistoryArgs),
             ),
+            IconButton(
+              icon: const Icon(Icons.assignment, color: Color(0xFF45A5C7)),
+              tooltip: 'Kuesioner Pemilik',
+              onPressed: _showQuestionnaire,
+            ),
+            if (!_isFinished)
+              IconButton(
+                icon: const Icon(Icons.videocam, color: Color(0xFF45A5C7)),
+                onPressed: () => Navigator.pushNamed(
+                    context, AppRoutes.videoCall,
+                    arguments: widget.args),
+              ),
+            if (!_isFinished)
+              if (role == 'doctor')
+                TextButton(
+                  onPressed: () {
+                    Navigator.pushReplacementNamed(
+                        context, AppRoutes.doctorConsultationResultForm,
+                        arguments: widget.args);
+                  },
+                  child: const Text('Akhiri Sesi',
+                      style: TextStyle(
+                          color: Colors.red, fontWeight: FontWeight.bold)),
+                )
+              else
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Keluar Ruangan',
+                      style: TextStyle(
+                          color: Colors.red, fontWeight: FontWeight.bold)),
+                ),
+            const SizedBox(width: 8),
           ] else ...[
-            IconButton(
-              icon: const Icon(Icons.history, color: Color(0xFF45A5C7)),
-              tooltip: 'Riwayat Medis',
-              onPressed: () => Navigator.pushNamed(context, AppRoutes.doctorMedicalHistory, arguments: _medicalHistoryArgs),
+            if (!_isFinished)
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
+                tooltip: 'Video Call',
+                icon: const Icon(Icons.videocam,
+                    color: Color(0xFF45A5C7), size: 22),
+                onPressed: () => Navigator.pushNamed(
+                    context, AppRoutes.videoCall,
+                    arguments: widget.args),
+              ),
+            PopupMenuButton<String>(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
+              tooltip: 'Menu Konsultasi',
+              icon: const Icon(Icons.more_vert,
+                  color: Color(0xFF0F2646), size: 21),
+              onSelected: (value) {
+                switch (value) {
+                  case 'resep':
+                    _showElectronicPrescriptionDialog();
+                    break;
+                  case 'history':
+                    Navigator.pushNamed(
+                        context, AppRoutes.doctorMedicalHistory,
+                        arguments: _medicalHistoryArgs);
+                    break;
+                  case 'questionnaire':
+                    _showQuestionnaire();
+                    break;
+                }
+              },
+              itemBuilder: (context) => [
+                if (role == 'doctor')
+                  const PopupMenuItem(
+                    value: 'resep',
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit_note, color: Color(0xFF45A5C7)),
+                        SizedBox(width: 10),
+                        Text('Buat Resep Elektronik'),
+                      ],
+                    ),
+                  ),
+                const PopupMenuItem(
+                  value: 'history',
+                  child: Row(
+                    children: [
+                      Icon(Icons.history, color: Color(0xFF45A5C7)),
+                      SizedBox(width: 10),
+                      Text('Riwayat Medis'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'questionnaire',
+                  child: Row(
+                    children: [
+                      Icon(Icons.assignment, color: Color(0xFF45A5C7)),
+                      SizedBox(width: 10),
+                      Text('Kuesioner Pemilik'),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-          IconButton(
-            icon: const Icon(Icons.assignment, color: Color(0xFF45A5C7)),
-            tooltip: 'Kuesioner Pemilik',
-            onPressed: _showQuestionnaire,
-          ),
-          if (!_isFinished) ...[
-            IconButton(
-              icon: const Icon(Icons.videocam, color: Color(0xFF45A5C7)),
-              onPressed: () => Navigator.pushNamed(context, AppRoutes.videoCall,
-                  arguments: widget.args),
-            ),
-          ],
-          if (!_isFinished) ...[
-            if (context.read<AuthProvider>().user?.role == 'doctor')
-              TextButton(
-                onPressed: () {
-                  Navigator.pushReplacementNamed(
-                      context, AppRoutes.doctorConsultationResultForm,
-                      arguments: widget.args);
-                },
-                child: const Text('Akhiri Sesi',
-                    style: TextStyle(
-                        color: Colors.red, fontWeight: FontWeight.bold)),
-              )
-            else
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context); // Only leave the room
-                },
-                child: const Text('Keluar Ruangan',
-                    style: TextStyle(
-                        color: Colors.red, fontWeight: FontWeight.bold)),
+            if (!_isFinished)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 34),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () {
+                    if (role == 'doctor') {
+                      Navigator.pushReplacementNamed(
+                          context, AppRoutes.doctorConsultationResultForm,
+                          arguments: widget.args);
+                    } else {
+                      Navigator.pop(context);
+                    }
+                  },
+                  child: Text(
+                    role == 'doctor' ? 'Akhiri' : 'Keluar',
+                    style: const TextStyle(
+                      color: Colors.red,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
               ),
           ],
-          const SizedBox(width: 8),
         ],
       ),
       body: Column(
@@ -1034,14 +1156,19 @@ class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Batas Waktu: $deadlineFormatted',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.bold,
-                        color: textColor,
+                    Expanded(
+                      child: Text(
+                        'Batas Waktu: $deadlineFormatted',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: textColor,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 2),
@@ -1122,7 +1249,8 @@ class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
     };
 
     return Container(
-      width: 320,
+      constraints: const BoxConstraints(maxWidth: 320),
+      width: double.infinity,
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -1505,52 +1633,72 @@ class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
       );
     }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(top: BorderSide(color: Color(0xFFE0E5EC))),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFFF0F4F8),
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Row(
-                children: [
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: TextField(
-                      controller: _msgController,
-                      decoration: const InputDecoration(
-                        hintText: 'Ketik pesan...',
-                        border: InputBorder.none,
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0F4F8),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: TextField(
+                        controller: _msgController,
+                        minLines: 1,
+                        maxLines: 4,
+                        decoration: const InputDecoration(
+                          hintText: 'Ketik pesan...',
+                          filled: false,
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(vertical: 10),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
+                    IconButton(
+                      padding: const EdgeInsets.all(6),
+                      constraints:
+                          const BoxConstraints(minWidth: 36, minHeight: 36),
                       icon: const Icon(Icons.camera_alt,
-                          color: Color(0xFF7A93AA)),
-                      onPressed: () => _sendImage(ImageSource.camera)),
-                  IconButton(
-                      icon: const Icon(Icons.photo, color: Color(0xFF7A93AA)),
-                      onPressed: () => _sendImage(ImageSource.gallery)),
-                ],
+                          color: Color(0xFF7A93AA), size: 22),
+                      onPressed: () => _sendImage(ImageSource.camera),
+                    ),
+                    IconButton(
+                      padding: const EdgeInsets.all(6),
+                      constraints:
+                          const BoxConstraints(minWidth: 36, minHeight: 36),
+                      icon: const Icon(Icons.photo,
+                          color: Color(0xFF7A93AA), size: 22),
+                      onPressed: () => _sendImage(ImageSource.gallery),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          GestureDetector(
-            onTap: _sendMessage,
-            child: CircleAvatar(
-              backgroundColor: const Color(0xFF2196F3),
-              radius: 24,
-              child: const Icon(Icons.send, color: Colors.white),
-            ),
-          )
-        ],
+            const SizedBox(width: 10),
+            GestureDetector(
+              onTap: _sendMessage,
+              child: const CircleAvatar(
+                backgroundColor: Color(0xFF2196F3),
+                radius: 22,
+                child: Icon(Icons.send, color: Colors.white, size: 20),
+              ),
+            )
+          ],
+        ),
       ),
     );
   }

@@ -501,9 +501,12 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
   Widget _buildCameraPreviewWidget(CameraController controller) {
     if (!_isAndroid) {
       return Center(
-        child: RotatedBox(
-          quarterTurns: _quarterTurns,
-          child: CameraPreview(controller),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: RotatedBox(
+            quarterTurns: _quarterTurns,
+            child: CameraPreview(controller),
+          ),
         ),
       );
     }
@@ -532,11 +535,14 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
     final displayRatio = totalTurns.isEven ? rawRatio : (1.0 / rawRatio);
 
     return Center(
-      child: AspectRatio(
-        aspectRatio: displayRatio,
-        child: RotatedBox(
-          quarterTurns: totalTurns,
-          child: Texture(textureId: controller.cameraId),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: AspectRatio(
+          aspectRatio: displayRatio,
+          child: RotatedBox(
+            quarterTurns: totalTurns,
+            child: Texture(textureId: controller.cameraId),
+          ),
         ),
       ),
     );
@@ -598,38 +604,57 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
 
   @override
   Widget build(BuildContext context) {
+    final screenSize = MediaQuery.sizeOf(context);
+    final isCompact = screenSize.width < 480;
+    final isShortScreen = screenSize.height < 540;
+    final maxDialogHeight = isShortScreen
+        ? screenSize.height * 0.92
+        : (isCompact ? (screenSize.height * 0.80).clamp(420.0, 660.0) : 580.0);
+    final maxDialogWidth =
+        isCompact ? screenSize.width - 28 : 540.0;
+
     return Dialog(
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isCompact ? 14 : 32,
+        vertical: isShortScreen ? 12 : 20,
+      ),
       backgroundColor: const Color(0xFF0F172A),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 540),
+        constraints: BoxConstraints(
+          maxWidth: maxDialogWidth,
+          maxHeight: maxDialogHeight,
+        ),
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(isCompact ? 14 : 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.camera_alt_rounded, color: Color(0xFF38BDF8)),
-                      SizedBox(width: 10),
-                      Text(
-                        'Ambil Foto Kamera 📸',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
+                  const Icon(Icons.camera_alt_rounded,
+                      color: Color(0xFF38BDF8)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Ambil Foto Kamera 📸',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: isCompact ? 15.5 : 18,
+                        fontWeight: FontWeight.bold,
                       ),
-                    ],
+                    ),
                   ),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (_cameras.length > 1)
                         IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                              minWidth: 36, minHeight: 36),
                           tooltip: 'Ganti Kamera',
                           icon: const Icon(Icons.cameraswitch_rounded,
                               color: Colors.white70),
@@ -638,6 +663,9 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
                               : null,
                         ),
                       IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints:
+                            const BoxConstraints(minWidth: 36, minHeight: 36),
                         icon: const Icon(Icons.close, color: Colors.white70),
                         onPressed: () async {
                           await _releaseEngine();
@@ -648,13 +676,15 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: isShortScreen ? 8 : 12),
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
                     width: double.infinity,
-                    color: Colors.black,
+                    color: (_isReady && _controller != null && _errorMsg == null)
+                        ? Colors.transparent
+                        : Colors.black,
                     child: _errorMsg != null
                         ? Center(
                             child: Padding(
@@ -707,11 +737,13 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: isShortScreen ? 10 : 14),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints(minWidth: 36, minHeight: 36),
                     tooltip: 'Putar',
                     onPressed: _isReady
                         ? () => setState(
@@ -720,34 +752,53 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
                     icon: const Icon(Icons.screen_rotation_alt_rounded,
                         color: Colors.white70),
                   ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(minimumSize: const Size(0, 44)),
-                    onPressed: _fallbackGallery,
-                    icon: const Icon(Icons.folder_open,
-                        color: Colors.white70, size: 18),
-                    label: const Text(
-                      'Pilih File',
-                      style: TextStyle(color: Colors.white70, fontSize: 13),
-                    ),
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: (_isReady && !_isCapturing) ? _capturePhoto : null,
-                    icon: const Icon(Icons.camera, color: Colors.white, size: 20),
-                    label: Text(
-                      _isCapturing ? 'Menyimpan...' : 'Jepret Foto',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
+                  Flexible(
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: isCompact ? 8 : 12, vertical: 6),
+                      ),
+                      onPressed: _fallbackGallery,
+                      icon: const Icon(Icons.folder_open,
+                          color: Colors.white70, size: 18),
+                      label: Text(
+                        isCompact ? 'Galeri' : 'Pilih File',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 13),
                       ),
                     ),
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                      backgroundColor: const Color(0xFF45A5C7),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 24, vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(30),
+                  ),
+                  const Spacer(),
+                  Flexible(
+                    flex: 2,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: ElevatedButton.icon(
+                        onPressed:
+                            (_isReady && !_isCapturing) ? _capturePhoto : null,
+                        icon: const Icon(Icons.camera,
+                            color: Colors.white, size: 18),
+                        label: Text(
+                          _isCapturing ? 'Menyimpan...' : 'Jepret Foto',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: isCompact ? 13.5 : 15,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(0, 42),
+                          backgroundColor: const Color(0xFF45A5C7),
+                          padding: EdgeInsets.symmetric(
+                              horizontal: isCompact ? 14 : 22,
+                              vertical: isCompact ? 10 : 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(30),
+                          ),
+                        ),
                       ),
                     ),
                   ),

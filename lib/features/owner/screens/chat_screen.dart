@@ -137,14 +137,19 @@ class _ChatScreenState extends State<ChatScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Batas Waktu: $deadlineFormatted',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.bold,
-                        color: textColor,
+                    Expanded(
+                      child: Text(
+                        'Batas Waktu: $deadlineFormatted',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: textColor,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 2),
@@ -283,9 +288,13 @@ class _ChatScreenState extends State<ChatScreen> {
             title:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${widget.consultation['doctor_name'] ?? 'Konsultasi'}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style:
                   const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
           Text('${widget.consultation['pet_name'] ?? ''}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12, color: AppColors.muted))
         ]),
           actions: [
