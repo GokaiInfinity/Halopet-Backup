@@ -380,17 +380,44 @@ class _ChatScreenState extends State<ChatScreen> {
                                                 : Colors.white),
                                         borderRadius: BorderRadius.circular(16)),
                                     child: isImage
-                                        ? ClipRRect(
-                                            borderRadius: BorderRadius.circular(16),
-                                            child: Image.memory(
-                                              _decodedImageCache.putIfAbsent(
-                                                '${m['id'] ?? msgText.hashCode}_${msgText.length}',
-                                                () => base64Decode(msgText.substring(7)),
+                                        ? Builder(builder: (context) {
+                                            final rawB64 =
+                                                msgText.startsWith('[IMAGE]:')
+                                                    ? msgText.substring(8)
+                                                    : msgText.substring(7);
+                                            final imageBytes =
+                                                _decodedImageCache.putIfAbsent(
+                                              '${m['id'] ?? msgText.hashCode}_${msgText.length}',
+                                              () => base64Decode(rawB64),
+                                            );
+                                            final maxW = math.min(
+                                              MediaQuery.sizeOf(context).width *
+                                                  0.72,
+                                              290.0,
+                                            );
+                                            return GestureDetector(
+                                              onTap: () =>
+                                                  showChatImagePreviewDialog(
+                                                context,
+                                                imageBytes,
                                               ),
-                                              fit: BoxFit.cover,
-                                              gaplessPlayback: true,
-                                            ),
-                                          )
+                                              child: ConstrainedBox(
+                                                constraints: BoxConstraints(
+                                                  maxWidth: maxW,
+                                                  maxHeight: 340,
+                                                ),
+                                                child: ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(14),
+                                                  child: Image.memory(
+                                                    imageBytes,
+                                                    fit: BoxFit.contain,
+                                                    gaplessPlayback: true,
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          })
                                         : Text(msgText,
                                             style: TextStyle(
                                                 color: mine
@@ -485,4 +512,72 @@ class _WaitingIndicatorState extends State<WaitingIndicator> with SingleTickerPr
       ),
     );
   }
+}
+
+/// Membuka tampilan detail gambar layar penuh dengan fitur zoom & geser.
+Future<void> showChatImagePreviewDialog(
+  BuildContext context,
+  Uint8List imageBytes,
+) {
+  return showDialog<void>(
+    context: context,
+    useSafeArea: false,
+    barrierColor: Colors.black87,
+    builder: (dialogCtx) => Dialog.fullscreen(
+      backgroundColor: Colors.black,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: InteractiveViewer(
+              minScale: 0.5,
+              maxScale: 5.0,
+              child: Center(
+                child: Image.memory(
+                  imageBytes,
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text(
+                        'Detail Gambar (Cubit/scroll untuk zoom)',
+                        style: TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Tutup',
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.black54,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      onPressed: () => Navigator.of(dialogCtx).pop(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

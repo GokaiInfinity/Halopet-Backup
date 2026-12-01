@@ -672,7 +672,7 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
                 showDialog(
                   context: context,
                   barrierDismissible: false,
-                  builder: (context) => AlertDialog(
+                  builder: (dialogContext) => AlertDialog(
                     title: const Row(
                       children: [
                         Icon(Icons.emergency, color: Colors.red),
@@ -688,43 +688,17 @@ class _ConsultationWizardScreenState extends State<ConsultationWizardScreen> wit
                     actions: [
                       TextButton(
                         onPressed: () {
-                          Navigator.pop(context);
-                          Navigator.pushNamedAndRemoveUntil(context, AppRoutes.ownerHome, (r) => false);
+                          Navigator.pop(dialogContext);
+                          Navigator.pushNamedAndRemoveUntil(
+                              context, AppRoutes.ownerHome, (r) => false);
                         },
                         child: const Text('Batal & Ke Klinik', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
                       ),
                       ElevatedButton(
-                        onPressed: () async {
-                          Navigator.pop(context); // Close dialog
-                          
-                          // Show loading dialog
-                          showDialog(
-                            context: context,
-                            barrierDismissible: false,
-                            builder: (context) => AlertDialog(
-                              content: Row(
-                                children: const [
-                                  CircularProgressIndicator(color: Colors.red),
-                                  SizedBox(width: 16),
-                                  Expanded(child: Text('Mencari Dokter UGD yang sedang siaga...')),
-                                ],
-                              ),
-                            ),
-                          );
-
-                          // Simulate network delay
-                          await Future.delayed(const Duration(seconds: 2));
-
-                          if (context.mounted) {
-                            Navigator.pop(context); // Close loading dialog
-                            // Auto-route to consultation room
-                            Navigator.pushNamed(context, AppRoutes.consultationRoom, arguments: {
-                              'consultation_id': 999, // dummy emergency ID
-                              'chat_title': 'Drh. UGD Siaga',
-                              'chat_subtitle': 'Dokter Jaga 24 Jam',
-                              'is_emergency': true,
-                            });
-                          }
+                        onPressed: () {
+                          Navigator.pop(dialogContext);
+                          Navigator.pushNamedAndRemoveUntil(
+                              context, AppRoutes.ownerHome, (r) => false);
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.red.shade700,

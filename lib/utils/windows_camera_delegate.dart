@@ -367,6 +367,7 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
   int _androidSdkInt = 30;
   bool _isReady = false;
   bool _isCapturing = false;
+  bool _isClosing = false;
   int _quarterTurns = 0;
   String? _errorMsg;
 
@@ -477,10 +478,19 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
     await _initWebcam(cameraIndex: _selectedCameraIndex + 1);
   }
 
-  Future<void> _releaseEngine() async {
+  Future<void> _releaseEngine({bool closing = false}) async {
     final c = _controller;
     _controller = null;
     _isReady = false;
+    if (closing) _isClosing = true;
+    if (mounted) {
+      setState(() {});
+      // Pastikan CameraPreview sudah dilepas dari widget tree sebelum dispose()
+      // agar ValueListenableBuilder tidak memanggil buildPreview() pada controller yang sudah disposed.
+      try {
+        await WidgetsBinding.instance.endOfFrame;
+      } catch (_) {}
+    }
     try {
       await c?.dispose();
     } catch (_) {}
@@ -499,6 +509,9 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
   /// `sensorOrientation` dan `Display.getRotation()`, melewati bug `~/ 4`
   /// dan asumsi portrait-lock pada plugin `camera_android_camerax 0.6.10+3`.
   Widget _buildCameraPreviewWidget(CameraController controller) {
+    if (!controller.value.isInitialized) {
+      return const SizedBox.shrink();
+    }
     if (!_isAndroid) {
       return Center(
         child: ClipRRect(
@@ -582,7 +595,7 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
       if (_quarterTurns % 4 != 0) {
         path = await _rotateSavedPhoto(shot.path, _quarterTurns % 4);
       }
-      await _releaseEngine();
+      await _releaseEngine(closing: true);
       if (mounted) Navigator.of(context).pop(XFile(path));
     } catch (e) {
       if (mounted) {
@@ -595,7 +608,7 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
   }
 
   Future<void> _fallbackGallery() async {
-    await _releaseEngine();
+    await _releaseEngine(closing: true);
     final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (mounted) {
       Navigator.of(context).pop(picked);
@@ -668,7 +681,7 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
                             const BoxConstraints(minWidth: 36, minHeight: 36),
                         icon: const Icon(Icons.close, color: Colors.white70),
                         onPressed: () async {
-                          await _releaseEngine();
+                          await _releaseEngine(closing: true);
                           if (context.mounted) Navigator.of(context).pop(null);
                         },
                       ),
@@ -717,9 +730,14 @@ class _WebcamCaptureDialogState extends State<_WebcamCaptureDialog>
                               ),
                             ),
                           )
-                        : (_isReady && _controller != null)
-                            ? _buildCameraPreviewWidget(_controller!)
-                            : const Center(
+                        : _isClosing
+                            ? const Center(
+                                child: CircularProgressIndicator(
+                                    color: Color(0xFF38BDF8)),
+                              )
+                            : (_isReady && _controller != null)
+                                ? _buildCameraPreviewWidget(_controller!)
+                                : const Center(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1501,27 +1502,65 @@ class _ConsultationRoomScreenState extends State<ConsultationRoomScreen> {
             if (isPrescription)
               _buildPrescriptionCardInChat(content),
             if (isImage)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: content == 'mock_image'
-                    ? Container(
+              content == 'mock_image'
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
                         height: 120,
                         width: 120,
                         color: const Color(0xFFE0E0E0),
                         child: const Icon(Icons.pets,
                             size: 40, color: Colors.grey),
-                      )
-                    : Image.memory(
-                        _decodedImageCache.putIfAbsent(
-                          '${msg['id'] ?? content.hashCode}_${content.length}',
-                          () => base64Decode(content),
-                        ),
-                        height: 150,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
                       ),
-              ),
+                    )
+                  : Builder(builder: (context) {
+                      final imageBytes = _decodedImageCache.putIfAbsent(
+                        '${msg['id'] ?? content.hashCode}_${content.length}',
+                        () => base64Decode(content),
+                      );
+                      final maxW = math.min(
+                        MediaQuery.sizeOf(context).width * 0.68,
+                        300.0,
+                      );
+                      return GestureDetector(
+                        onTap: () => chat_screen.showChatImagePreviewDialog(
+                          context,
+                          imageBytes,
+                        ),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: maxW,
+                            maxHeight: 340,
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Stack(
+                              alignment: Alignment.bottomRight,
+                              children: [
+                                Image.memory(
+                                  imageBytes,
+                                  fit: BoxFit.contain,
+                                  gaplessPlayback: true,
+                                ),
+                                Container(
+                                  margin: const EdgeInsets.all(6),
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black45,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Icon(
+                                    Icons.zoom_in,
+                                    color: Colors.white,
+                                    size: 16,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
             const SizedBox(height: 4),
             Row(
               mainAxisSize: MainAxisSize.min,
